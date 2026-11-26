@@ -6,31 +6,38 @@
 // hero's RAM one tier (DDR3 → DDR4 → DDR5 → …, in config.js), which makes his throws hit harder; there is
 // no choice to make, the game never stops for it.
 //
-// Only the records outlive a run: best score, best level, longest distance, in localStorage. Every read and
-// write is in try/catch (a private window, blocked storage): without it the game plays the same, it only
-// forgets.
+// Only the records outlive a run: best score, best level, longest distance, in localStorage, kept apart for
+// each difficulty level (plan §9). Every read and write is in try/catch (a private window, blocked storage):
+// without it the game plays the same, it only forgets. The XP of a run is × the level's xp.
 
-import { XP, RAM_TIERS } from './config.js';
+import { XP, RAM_TIERS, LEVELS, levelId, level } from './config.js';
 
 const KEY = 'ramrush-records';
 
 export const xpNeeded = (level) => Math.round(XP.base * Math.pow(level, XP.power));
 
-export function readRecords() {
+const clean = (r) => ({ score: +(r && r.score) || 0, level: +(r && r.level) || 0, distance: +(r && r.distance) || 0 });
+// all of them, by level; records kept before there were levels (one flat set) are MEDIUM's
+function readAll() {
     try {
         const r = JSON.parse(localStorage.getItem(KEY) || '{}');
-        return { score: +r.score || 0, level: +r.level || 0, distance: +r.distance || 0 };
-    } catch { return { score: 0, level: 0, distance: 0 }; }
+        const flat = r && ('score' in r || 'distance' in r);
+        const all = {};
+        for (const id of Object.keys(LEVELS)) all[id] = clean(flat ? (id === 'medium' ? r : null) : r[id]);
+        return all;
+    } catch { return Object.fromEntries(Object.keys(LEVELS).map(id => [id, clean(null)])); }
 }
+export function readRecords(id = levelId()) { return readAll()[id] || clean(null); }
 
-// Keeps whatever of this run beats the record; says which did
-export function saveRecords(run) {
-    const old = readRecords();
+// Keeps whatever of this run beats the record of its level; says which did
+export function saveRecords(run, id = levelId()) {
+    const all = readAll(), old = all[id];
     const beat = { score: run.score > old.score, level: run.level > old.level, distance: run.distance > old.distance };
     const best = {
         score: Math.max(old.score, run.score), level: Math.max(old.level, run.level), distance: Math.max(old.distance, run.distance)
     };
-    try { localStorage.setItem(KEY, JSON.stringify(best)); } catch { /* storage refused: the record is only lost */ }
+    all[id] = best;
+    try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* storage refused: the record is only lost */ }
     return { best, beat };
 }
 
@@ -52,7 +59,7 @@ export function createProgression() {
     };
 
     // XP of a run: the enemies' (and parries'), and so much per metre run
-    p.fromRun = (enemyXp, metres) => enemyXp + Math.floor(metres * XP.perM);
+    p.fromRun = (enemyXp, metres) => Math.floor((enemyXp + Math.floor(metres * XP.perM)) * level().xp);
 
     return p;
 }

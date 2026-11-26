@@ -20,7 +20,7 @@
 // Step 6, his life: HERO.maxHp hits (config.js); after one he is safe for HERO.invuln seconds and blinks
 // (with reduced motion he is only dimmed, no blinking).
 
-import { HERO } from './config.js';
+import { HERO, level } from './config.js';
 
 export const GROUND = 460;            // y of the hero's feet (from parallax-preview.html)
 const HOME_X = 230;                   // where the hero runs, in the game's 960-wide coordinates
@@ -50,7 +50,7 @@ const FOLLOW = 14;                    // how fast he reaches where the controls 
 
 export function createHero(sheet, frames, { reducedMotion = false } = {}) {
     const h = {
-        hp: HERO.maxHp, invuln: 0,
+        hp: level().hearts, maxHp: level().hearts, invuln: 0,     // his hearts: the level's (plan §9)
         x: HOME_X, targetX: HOME_X, y: GROUND, vy: 0, t: 0, bob: 0, frame: 'run0',
         onGround: true, jumps: 0, buffer: 0, slideT: 0, landT: 0, boostT: 0, fastFall: false, ceiling: false,
         drone: { x: HOME_X + DRONE_OFFSET.x, y: GROUND + DRONE_OFFSET.y, t: 0 }

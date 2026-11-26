@@ -13,7 +13,7 @@
 // attack at a time. Here: what that means on screen (the curl and its blinking eye, the bouncing ball,
 // the dust where it lands, the spark when a RAM glances off the armour).
 
-import { ENEMIES, SPAWNS, HIT_FLASH, POWERUPS, ATTACKS, PARRY, difficulty } from './config.js';
+import { ENEMIES, SPAWNS, HIT_FLASH, POWERUPS, ATTACKS, PARRY, difficulty, level } from './config.js';
 import { GROUND } from './hero.js';
 import { PATROL, TELEGRAPH, ATTACK, RECOVER, STUNNED, createDirector, step, vulnerable, animOf, damageOf, chanceOf, hurt, landsIn, stun } from './attacks.js';
 
@@ -115,14 +115,14 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
     const link = { dt: 0, scroll: 0, speed: 0, heroX: null, heroBox: null, hero: null, rng, director, eyeOf, muzzleOf, spikes };   // handed to the attacks, reused
     const e = {
         nextAtM: SPAWNS.firstM,
-        bossAtM: SPAWNS.boss.firstM,
+        bossAtM: level().bossEveryM,
         parries: 0,
         killed: 0, score: 0, xp: 0,
         natural: true,                 // the tests can turn the spawner off
         noLasers: false                // a slide obstacle on the road (obstacles.js): no laser comes meanwhile
     };
     const dropOf = () => {
-        let r = rng() * DROP_TOTAL;
+        let r = rng() * DROP_TOTAL;      // (which one: the level scales only whether one drops)
         for (const [id, d] of Object.entries(POWERUPS)) { r -= d.dropChance || 0; if (r < 0) return id; }
         return 'xmp';
     };
@@ -143,8 +143,10 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
         const def = ENEMIES[id];
         const s = pool.find(q => !q.on);
         if (!def || !s) return false;
-        Object.assign(s, { on: true, id, def, x, y: GROUND, hp: def.hp, t: 0, flash: 0, dying: 0, hitHero: false,
-            state: PATROL, st: 0, attacks: attacks === undefined ? rng() < chanceOf(def) : !!attacks,
+        // (the level: tougher, and on the harder ones every enemy that can attack does)
+        const L = level();
+        Object.assign(s, { on: true, id, def, x, y: GROUND, hp: Math.ceil(def.hp * L.enemyHp), maxHp: Math.ceil(def.hp * L.enemyHp), t: 0, flash: 0, dying: 0, hitHero: false,
+            state: PATROL, st: 0, attacks: attacks === undefined ? rng() < (L.attackAll && chanceOf(def) > 0 ? 1 : chanceOf(def)) : !!attacks,
             h: def.fly || 0, vx: 0, hop: 0, hops: 0, spin: 0, clink: 0, dust: 0, ax: -1, ay: 0, zapped: false, placed: false, cool: ATTACKS.beam.first, lane: '' });
         s.y = GROUND - s.h;
         return true;
@@ -181,7 +183,7 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
         // the boss: every so many metres; while it stands nothing else comes
         const boss = pool.some(s => s.on && s.def.boss && s.dying <= 0);
         // (the boss and the Spy Drone shoot lasers: neither comes while a slide obstacle is on the road)
-        if (e.natural && !boss && distM >= e.bossAtM && !e.noLasers && e.spawn('mechBoss', W + 120, true)) e.bossAtM += SPAWNS.boss.everyM;
+        if (e.natural && !boss && distM >= e.bossAtM && !e.noLasers && e.spawn('mechBoss', W + 120, true)) e.bossAtM += level().bossEveryM;
         else if (e.natural && !boss && distM >= e.nextAtM) {
             const zone = SPAWNS.zones[Math.min(SPAWNS.zones.length - 1, Math.floor(distM / SPAWNS.zoneM))];
             let id = zone[Math.floor(rng() * zone.length)];
@@ -223,7 +225,7 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
                     e.killed++; e.score += s.def.score; e.xp += s.def.xp;
                     if (onXp) onXp(box.x + box.w / 2, box.y, s.def.xp);
                     sound('enemy_pop');
-                    if (powerups && rng() < DROP_TOTAL) powerups.spawn(dropOf(), s.x, GROUND - 70);
+                    if (powerups && rng() < DROP_TOTAL * level().drops) powerups.spawn(dropOf(), s.x, GROUND - 70);
                     continue;
                 }
                 sound('enemy_hit');
@@ -270,7 +272,7 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
     // tall it was drawn this frame)
     e.boss = () => { for (const s of pool) if (s.on && s.def.boss && s.dying <= 0) return s; return null; };
     e.spikes = () => spikePool.filter(p => p.on).map(p => ({ x: p.x, t: p.t, up: spikes.up(p), box: spikes.box(p) }));
-    e.clear = () => { for (const s of pool) s.on = false; for (const p of spikePool) p.on = false; director.clear(); e.nextAtM = SPAWNS.firstM; e.bossAtM = SPAWNS.boss.firstM; e.killed = e.score = e.xp = e.parries = 0; };
+    e.clear = () => { for (const s of pool) s.on = false; for (const p of spikePool) p.on = false; director.clear(); e.nextAtM = SPAWNS.firstM; e.bossAtM = level().bossEveryM; e.killed = e.score = e.xp = e.parries = 0; };
 
     e.draw = (ctx) => {
         drawSpikes(ctx);

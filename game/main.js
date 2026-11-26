@@ -21,7 +21,7 @@ import { createEnemies } from './enemies.js';
 import { createObstacles } from './obstacles.js';
 import { createPlatforms } from './platforms.js';
 import { createProgression, saveRecords, readRecords } from './progression.js';
-import { PX_PER_M, POWERUPS, PARRY, PAUSE_BUTTON, SOUND_BUTTON, XP_BAR, HUD_SCALE, difficulty } from './config.js';
+import { PX_PER_M, POWERUPS, PARRY, PAUSE_BUTTON, SOUND_BUTTON, XP_BAR, HUD_SCALE, LEVELS, setLevel, levelId, difficulty } from './config.js';
 import { createInput } from './input.js';
 import { createHud } from './hud.js';
 import { createAudio } from './audio.js';
@@ -47,7 +47,11 @@ const TEXT = {
         fx: { speed: 'ταχύτητα', rate: 'ρυθμός', damage: 'ζημιά', shield: (n) => `ασπίδα · ${n} χτύπημα`, drone: (s) => `drone · βολή ανά ${s} s`,
             sprint: (x) => `sprint ${x} · ασυλία σε εμπόδια` },
         keys: '↑ / W / Space άλμα (×2 διπλό)   ↓ / S slide   ← → κίνηση   J / X / κλικ RAM   E / δεξί κλικ parry   P παύση   M ήχος   Esc έξοδος',
-        swipes: ['Πάτα: RAM   Σύρε ↑ άλμα, ξανά: διπλό', 'Σύρε ↓ slide   Σύρε ← → κίνηση'] },
+        swipes: ['Πάτα: RAM   Σύρε ↑ άλμα, ξανά: διπλό', 'Σύρε ↓ slide   Σύρε ← → κίνηση'],
+        menu: { start: 'Έναρξη', board: 'Leaderboard', soon: 'ΣΥΝΤΟΜΑ', soonNote: 'Το leaderboard έρχεται σύντομα.', exit: 'Έξοδος',
+            volume: 'Ένταση', levels: 'ΔΥΣΚΟΛΙΑ', back: '← Πίσω', toMenu: 'Μενού', none: 'κανένα ακόμα',
+            hearts: (n) => `${n} ${n > 1 ? 'καρδιές' : 'καρδιά'}`, boss: (m) => `boss ανά ${m} m`,
+            flavour: { medium: 'Το κανονικό παιχνίδι.', hard: 'Πιο γρήγορο, πιο σκληροί εχθροί, όλοι επιτίθενται.', insane: 'Μία καρδιά. Καλή τύχη.' } } },
     en: { title: 'RAM RUSH', close: 'Close the game', loading: 'Loading…', failed: 'The game did not load. Try again.',
         paused: 'PAUSED', resume: 'P to resume · M sound', resumeTouch: 'Tap ▶ to resume',
         over: 'GAME OVER', again: 'Space / J / tap for a new run', againTouch: 'Tap for a new run', score: 'Score', kills: 'enemies',
@@ -56,7 +60,11 @@ const TEXT = {
         fx: { speed: 'speed', rate: 'rate', damage: 'damage', shield: (n) => `shield · ${n} hit${n > 1 ? 's' : ''}`, drone: (s) => `drone · a shot every ${s} s`,
             sprint: (x) => `sprint ${x} · obstacles can't touch you` },
         keys: '↑ / W / Space jump (×2 double)   ↓ / S slide   ← → move   J / X / click RAM   E / right click parry   P pause   M sound   Esc exit',
-        swipes: ['Tap: RAM   Swipe ↑ jump, again: double', 'Swipe ↓ slide   Swipe ← → move'] }
+        swipes: ['Tap: RAM   Swipe ↑ jump, again: double', 'Swipe ↓ slide   Swipe ← → move'],
+        menu: { start: 'Start', board: 'Leaderboard', soon: 'SOON', soonNote: 'The leaderboard is coming soon.', exit: 'Exit',
+            volume: 'Volume', levels: 'DIFFICULTY', back: '← Back', toMenu: 'Menu', none: 'none yet',
+            hearts: (n) => `${n} heart${n > 1 ? 's' : ''}`, boss: (m) => `a boss every ${m} m`,
+            flavour: { medium: 'The game as it is.', hard: 'Faster, tougher enemies, and they all attack.', insane: 'One heart. Good luck.' } } }
 };
 const txt = () => TEXT[document.documentElement.lang === 'en' ? 'en' : 'el'];
 
@@ -75,6 +83,45 @@ const CSS = `
 .rr-status { position: absolute; top: 0; left: 0; right: 0; aspect-ratio: 16 / 9; display: flex; align-items: center;
     justify-content: center; font-size: 15px; letter-spacing: 1px; pointer-events: none; }
 .rr-overlay:focus { outline: none; }
+[hidden].rr-menu, .rr-menu [hidden] { display: none !important; }
+/* The menu (plan §9): over the canvas exactly (main.js sets its box and --u = 1% of its width). The painted
+   buttons of the picture get real, invisible buttons on top: keys, a screen reader and a finger all work. */
+.rr-menu { position: absolute; font-family: system-ui, sans-serif; color: #f1f0f7; }
+.rr-main { position: absolute; inset: 0; }
+.rr-hit { position: absolute; background: transparent; border: 0; border-radius: calc(var(--u) * 1.2); color: transparent;
+    cursor: pointer; padding: 0; font-size: 1px; }
+.rr-hit:hover, .rr-hit:focus-visible { outline: none; box-shadow: 0 0 0 3px #22d3ee, 0 0 calc(var(--u) * 2.5) #22d3ee; }
+.rr-start { left: 34.6%; top: 65.6%; width: 29.6%; height: 14.4%; }
+.rr-board { left: 23.6%; top: 81.6%; width: 25.6%; height: 12.4%; background: rgba(13, 12, 29, 0.62); cursor: default; }
+.rr-exit { left: 50.6%; top: 81.6%; width: 25.6%; height: 12.4%; }
+.rr-soon { position: absolute; right: 3%; top: -12%; transform: rotate(4deg); font: 800 max(10px, calc(var(--u) * 1.2))/1 system-ui, sans-serif;
+    color: #0d0c1d; background: #f0abfc; padding: calc(var(--u) * 0.5) calc(var(--u) * 0.8); border-radius: calc(var(--u) * 0.6); letter-spacing: 1px; }
+.rr-vol { position: absolute; right: 2.5%; bottom: 3.5%; display: flex; align-items: center; gap: calc(var(--u) * 0.8);
+    background: rgba(13, 12, 29, 0.75); border: 1px solid rgba(34, 211, 238, 0.4); border-radius: 999px;
+    padding: calc(var(--u) * 0.6) calc(var(--u) * 1.4); font: 700 max(12px, calc(var(--u) * 1.4)) system-ui, sans-serif; }
+.rr-vol input { width: calc(var(--u) * 9); min-width: 80px; accent-color: #22d3ee; }
+.rr-levels { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 1.4); }
+.rr-levels h2 { margin: 0 0 calc(var(--u) * 0.6); font: 900 max(16px, calc(var(--u) * 3.6))/1 system-ui, sans-serif; letter-spacing: 3px;
+    text-shadow: 0 0 calc(var(--u) * 2) #d946ef; }
+.rr-level { width: 60%; min-height: 44px; display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: calc(var(--u) * 2);
+    text-align: left; padding: calc(var(--u) * 1.1) calc(var(--u) * 2); cursor: pointer; color: #f1f0f7;
+    background: rgba(13, 12, 29, 0.82); border: 2px solid var(--c); border-radius: calc(var(--u) * 1.2); font: inherit; }
+.rr-level b { grid-column: 1; color: var(--c); font: 900 max(14px, calc(var(--u) * 2.4))/1.1 system-ui, sans-serif; letter-spacing: 1px; }
+.rr-level span { grid-column: 1; font: 500 max(12px, calc(var(--u) * 1.45))/1.3 system-ui, sans-serif; opacity: 0.85; }
+/* a small canvas (a phone): the numbers only, closer together */
+.rr-small .rr-flav { display: none; }
+.rr-small .rr-levels { gap: 6px; }
+.rr-small .rr-levels h2 { margin: 0; }
+.rr-small .rr-level { width: 76%; padding-top: 4px; padding-bottom: 4px; }
+.rr-level small { grid-column: 2; grid-row: 1 / span 2; font: 700 max(12px, calc(var(--u) * 1.35))/1.3 system-ui, sans-serif; text-align: right; opacity: 0.8; }
+.rr-level:hover, .rr-level:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--c), 0 0 calc(var(--u) * 2.5) var(--c); }
+.rr-back, .rr-tomenu { min-height: 44px; padding: 0 calc(var(--u) * 2.4); cursor: pointer; color: #f1f0f7; background: rgba(13, 12, 29, 0.82);
+    border: 1px solid rgba(241, 240, 247, 0.4); border-radius: 999px; font: 700 max(13px, calc(var(--u) * 1.6)) system-ui, sans-serif; }
+.rr-back:hover, .rr-back:focus-visible, .rr-tomenu:hover, .rr-tomenu:focus-visible { outline: none; box-shadow: 0 0 0 2px #22d3ee; }
+.rr-tomenu { position: absolute; left: 50%; bottom: 5%; transform: translateX(-50%); }
+.rr-note { position: absolute; left: 50%; top: 4%; transform: translateX(-50%); margin: 0; padding: calc(var(--u) * 0.8) calc(var(--u) * 2);
+    background: rgba(13, 12, 29, 0.85); border-radius: 999px; font: 700 max(12px, calc(var(--u) * 1.5)) system-ui, sans-serif; white-space: nowrap; }
+.rr-note:empty { display: none; }
 /* A phone held sideways (plan §8c.6): the terminal's window is the whole screen, its title bar slim (its ✕
    still a thumb's size), and the world as big as the height allows; the swipes and taps land on the world */
 @media (pointer: coarse) and (orientation: landscape) {
@@ -131,8 +178,25 @@ export async function open() {
     overlay.setAttribute('role', 'group');
     overlay.setAttribute('aria-label', txt().title);
     overlay.tabIndex = -1;           // it takes the focus, so Space can never "click" the bar's ✕
+    const T = txt().menu;
     overlay.innerHTML = `<canvas class="rr-canvas" width="${W}" height="${H}"></canvas>
-        <p class="rr-status" aria-live="polite">${txt().loading}</p>`;
+        <p class="rr-status" aria-live="polite">${txt().loading}</p>
+        <div class="rr-menu" hidden>
+            <div class="rr-main" role="group" aria-label="${txt().title}">
+                <button type="button" class="rr-hit rr-start" data-act="start">${T.start}</button>
+                <button type="button" class="rr-hit rr-board" data-act="board" aria-disabled="true">${T.board}<span class="rr-soon" aria-hidden="true">${T.soon}</span></button>
+                <button type="button" class="rr-hit rr-exit" data-act="exit">${T.exit}</button>
+                <label class="rr-vol"><span aria-hidden="true">🔊</span>
+                    <input type="range" min="0" max="100" step="5" aria-label="${T.volume}"></label>
+            </div>
+            <div class="rr-levels" role="group" aria-labelledby="rr-levels-title" hidden>
+                <h2 id="rr-levels-title">${T.levels}</h2>
+                ${Object.entries(LEVELS).map(([id, L]) => `<button type="button" class="rr-level" data-level="${id}" style="--c: ${L.color}"><b>${L.label}</b><span><span class="rr-flav"></span> <span class="rr-nums"></span></span><small></small></button>`).join('')}
+                <button type="button" class="rr-back" data-act="back">${T.back}</button>
+            </div>
+            <button type="button" class="rr-tomenu" data-act="menu" hidden>${T.toMenu}</button>
+            <p class="rr-note" aria-live="polite"></p>
+        </div>`;
     cli.appendChild(overlay);
     cli.classList.add('rr-in-term');
     // js/ui/ui-lock.js sees this class: it locks the page behind and pauses the site's background video
@@ -154,13 +218,16 @@ export async function open() {
     const canvas = overlay.querySelector('canvas');
     const ctx = canvas.getContext('2d');
     const status = overlay.querySelector('.rr-status');
+    const menu = overlay.querySelector('.rr-menu'), mainEl = menu.querySelector('.rr-main'), levelsEl = menu.querySelector('.rr-levels');
+    const toMenuBtn = menu.querySelector('.rr-tomenu'), note = menu.querySelector('.rr-note'), vol = menu.querySelector('input[type=range]');
     const sky = ctx.createLinearGradient(0, 0, 0, H);
     sky.addColorStop(0, '#1e1b4b');
     sky.addColorStop(1, '#0d0c1d');
 
     // the sound: made now, while the click, tap or key that opened the game still counts (see audio.js)
     const audio = createAudio();
-    const g = { immune: { box: null, hit: () => false }, overlay, style, raf: 0, last: 0, distance: 0, paused: false, userPaused: false, images: null, hero: null, closed: false, audio,
+    // mode: 'menu' (the picture and its buttons), 'levels' (the difficulty), 'play' (a run)
+    const g = { mode: 'menu', immune: { box: null, hit: () => false }, overlay, style, raf: 0, last: 0, distance: 0, paused: false, userPaused: false, images: null, hero: null, closed: false, audio,
         hintT: 7,                    // the keys reminder (on a phone: the swipes)
         hudScale: 1, compact: false, upright: false, drawn: false };
     game = g;
@@ -173,6 +240,10 @@ export async function open() {
         const w = canvas.getBoundingClientRect().width, k = w / W, S = HUD_SCALE;
         g.hudScale = touchUI && k > 0 ? Math.min(S.max, Math.max(1, S.minFont / (S.baseFont * k))) : 1;
         g.compact = touchUI && w > 0 && w < S.compactBelow;
+        // the menu lies exactly over the canvas
+        Object.assign(menu.style, { left: `${canvas.offsetLeft}px`, top: `${canvas.offsetTop}px`, width: `${canvas.offsetWidth}px`, height: `${canvas.offsetHeight}px` });
+        menu.style.setProperty('--u', `${canvas.offsetWidth / 100}px`);
+        menu.classList.toggle('rr-small', canvas.offsetWidth < 700);
     };
     const sizes = new ResizeObserver(fit);
     sizes.observe(canvas);
@@ -202,7 +273,25 @@ export async function open() {
         const x = (cx - r.left) / scale, y = (cy - r.top) / scale;
         return Math.abs(x - (W - (W - b.x) * s)) <= half && Math.abs(y - b.y * s) <= half;
     };
-    const input = createInput(overlay, { isParry: onParryButton, isPause: onPauseButton, isMute: onSoundButton });
+    // In the menu the keys are the menu's (arrows move between its buttons, Enter presses, Esc goes back or
+    // out) and none reaches the page behind; registered before the game's own keys, which sit it out meanwhile
+    const inMenu = () => g.mode !== 'play';
+    function onMenuKey(e) {
+        if (!inMenu() || g.closed) return;
+        e.stopPropagation();
+        if (e.type !== 'keydown') return;
+        if (e.key === 'Escape') { e.preventDefault(); if (g.mode === 'levels') showMenu(); else close(); return; }
+        const dir = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        if (!dir || (e.target === vol && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))) return;
+        e.preventDefault();
+        const list = [...menu.querySelectorAll('button')].filter(b => !b.closest('[hidden]'));
+        if (!list.length) return;
+        const at = list.indexOf(document.activeElement);
+        list[(at + dir + list.length) % list.length].focus();
+    }
+    window.addEventListener('keydown', onMenuKey, true);
+    window.addEventListener('keyup', onMenuKey, true);
+    const input = createInput(overlay, { isParry: onParryButton, isPause: onPauseButton, isMute: onSoundButton, idle: inMenu });
     let newRun = () => {};
     const hud = createHud(ctx, g, { txt, touchUI, reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
     g.hud = hud;
@@ -239,7 +328,11 @@ export async function open() {
         // a phone held upright: the request to turn, and the game waits. Turned back, it waits on the pause
         // screen (a tap on ▶ goes on), so play never starts by surprise; a run not yet begun simply starts.
         const upright = touchUI && portrait.matches;
-        if (upright !== g.upright) {
+        if (upright !== g.upright && inMenu()) {
+            // the menu too waits for the phone to turn
+            g.upright = upright;
+            if (upright) { menu.hidden = true; hud.rotate(); } else showScreen(g.mode);
+        } else if (upright !== g.upright) {
             g.upright = upright;
             if (upright) { shot.getContext('2d').drawImage(canvas, 0, 0); hud.rotate(); audio.pause(); }
             else {
@@ -248,7 +341,7 @@ export async function open() {
                 else if (!g.userPaused) audio.resume();
             }
         }
-        if (upright) return;
+        if (upright || inMenu()) return;
         if (i.mute) {
             audio.toggle();
             audio.play('ui_click');
@@ -352,6 +445,8 @@ export async function open() {
             hud.over();
             audio.music(false);
             audio.play('game_over');
+            // and the way back to the menu (Tab to it, or a tap)
+            mainEl.hidden = true; levelsEl.hidden = true; toMenuBtn.hidden = false; menu.hidden = false;
         }
     }
 
@@ -370,6 +465,9 @@ export async function open() {
     g.teardown = () => {
         cancelAnimationFrame(g.raf);
         input.destroy();
+        window.removeEventListener('keydown', onMenuKey, true);
+        window.removeEventListener('keyup', onMenuKey, true);
+        clearTimeout(g.noteT);
         audio.close();
         sizes.disconnect();
         watch.disconnect();
@@ -387,15 +485,69 @@ export async function open() {
         else if (opener && typeof opener.focus === 'function' && opener.isConnected) opener.focus();
     };
 
+    // The menu's screens (plan §9). The picture is drawn on the canvas; the buttons are the DOM's over it.
+    function drawMenu(dim) {
+        ctx.drawImage(g.menuImage, 0, 0, W, H);
+        if (dim) { ctx.fillStyle = 'rgba(13, 12, 29, 0.72)'; ctx.fillRect(0, 0, W, H); }
+    }
+    function showScreen(mode) {
+        g.mode = mode;
+        menu.hidden = !!g.upright;
+        mainEl.hidden = mode !== 'menu'; levelsEl.hidden = mode !== 'levels'; toMenuBtn.hidden = true;
+        if (g.upright) { hud.rotate(); return; }
+        drawMenu(mode === 'levels');
+        if (mode === 'levels') {
+            // each level: what it is, from its numbers, and the record on it
+            const T = txt().menu;
+            for (const b of levelsEl.querySelectorAll('.rr-level')) {
+                const id = b.dataset.level, L = LEVELS[id], r = readRecords(id);
+                b.querySelector('.rr-flav').textContent = T.flavour[id];
+                b.querySelector('.rr-nums').textContent = `${T.hearts(L.hearts)} · ${T.boss(L.bossEveryM)} · XP ×${L.xp}`;
+                b.querySelector('small').textContent = `${txt().best}: ${r.score || r.distance ? `${r.score} · ${r.distance} m` : T.none}`;
+            }
+        }
+        const first = mode === 'levels' ? levelsEl.querySelector(`[data-level="${levelId()}"]`) : mainEl.querySelector('.rr-start');
+        first.focus({ preventScroll: true });
+    }
+    function showMenu() { audio.music(false); g.userPaused = false; showScreen('menu'); }
+    function start(id) {
+        setLevel(id);
+        menu.hidden = true; toMenuBtn.hidden = true;
+        g.mode = 'play';
+        newRun();
+        g.hintT = 7; g.drawn = false; g.last = 0;
+        overlay.focus({ preventScroll: true });
+        audio.play('ui_click');
+    }
+    menu.addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        if (b.dataset.level) { start(b.dataset.level); return; }
+        const act = b.dataset.act;
+        audio.play('ui_click');
+        if (act === 'start') showScreen('levels');
+        else if (act === 'back' || act === 'menu') showMenu();
+        else if (act === 'exit') close();
+        else if (act === 'board') {
+            // not a dead click: it says so
+            note.textContent = txt().menu.soonNote;
+            clearTimeout(g.noteT); g.noteT = setTimeout(() => { note.textContent = ''; }, 2500);
+        }
+    });
+    vol.value = Math.round(audio.volume * 100);
+    vol.addEventListener('input', () => audio.setVolume(vol.value / 100));
+    vol.addEventListener('change', () => audio.play('ui_click'));
+
     overlay.focus({ preventScroll: true });
     g.raf = requestAnimationFrame(frame);
     try {
         const json = (name) => fetch(new URL(`${name}.json`, ASSETS)).then(r => { if (!r.ok) throw new Error(`RAM RUSH: ${name}.json`); return r.json(); });
-        const [imgs, sheet, frames, enemySheet, enemyFrames, obstacleSheet, obstacleFrames] = await Promise.all([
+        const [imgs, sheet, frames, enemySheet, enemyFrames, obstacleSheet, obstacleFrames, menuImage] = await Promise.all([
             Promise.all(LAYERS.map(([name]) => loadImage(name))),
             loadImage('sprites'), json('sprites'),
             loadImage('enemies'), json('enemies'),
-            loadImage('obstacles'), json('obstacles')
+            loadImage('obstacles'), json('obstacles'),
+            loadImage('menu')
         ]);
         if (g.closed) return g;
         const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -426,9 +578,11 @@ export async function open() {
             g.prog = createProgression(); g.xpShown = 0; g.levelT = 0;
             audio.music(true);
         };
-        newRun();
         g.images = Object.fromEntries(LAYERS.map(([name], i) => [name, imgs[i]]));
+        g.menuImage = menuImage;
         status.textContent = '';
+        fit();
+        showMenu();
     } catch (e) {
         if (!g.closed) status.textContent = txt().failed;
     }
@@ -449,6 +603,7 @@ export const state = () => {
     if (!game || !game.hero) return null;
     const h = game.hero;
     return {
+        mode: game.mode, difficulty: levelId(), maxHp: h.maxHp,
         hero: { x: h.x, y: h.y, vy: h.vy, bob: h.bob, frame: h.frame, onGround: h.onGround, jumps: h.jumps, box: h.box() },
         drone: { x: h.drone.x, y: h.drone.y },
         rams: game.rams.active(), bolts: game.rams.bolts(), droneShots: game.powerups.droneShots || 0, thrown: game.rams.thrown, cooldown: game.rams.cooldown,

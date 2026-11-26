@@ -10,7 +10,7 @@
 // corner or centre, so its text is never under 14 px on the screen; with g.compact the secondary parts hide.
 // A desktop draws at scale 1, exactly as before.
 
-import { HERO, HEARTS, XP_BAR, XP_FLOAT, BOSS_BAR, RAM_TIERS, PX_PER_M, PARRY, POWERUPS, POWERUP_ROW, PAUSE_BUTTON, SOUND_BUTTON } from './config.js';
+import { LEVELS, levelId, HEARTS, XP_BAR, XP_FLOAT, BOSS_BAR, RAM_TIERS, PX_PER_M, PARRY, POWERUPS, POWERUP_ROW, PAUSE_BUTTON, SOUND_BUTTON } from './config.js';
 
 const W = 960, H = 540;
 
@@ -127,7 +127,7 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
         const sx = reducedMotion ? 0 : Math.sin(life.t * 70) * 3 * (life.shake / HEARTS.shake);
         const r0 = HEARTS.radius;
         ctx.save();
-        for (let k = 0; k < HERO.maxHp; k++) {
+        for (let k = 0; k < g.hero.maxHp; k++) {
             const x = 30 + k * HEARTS.spacing + sx, y = 30;
             let r = r0, fill, stroke;
             if (k === life.lost && life.shake > 0) {
@@ -196,6 +196,11 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
         ctx.textAlign = 'left';
         ctx.fillStyle = '#f0abfc';
         ctx.strokeText(bar.tier, B.x + B.w + 8, cy); ctx.fillText(bar.tier, B.x + B.w + 8, cy);
+        // the difficulty level, under the bar (plan §9)
+        const L = LEVELS[levelId()];
+        ctx.font = '800 9px system-ui, sans-serif';
+        ctx.fillStyle = L.color;
+        ctx.strokeText(L.label, B.x + 7, B.y + B.h + 9); ctx.fillText(L.label, B.x + 7, B.y + B.h + 9);
         ctx.restore();
     }
     // LEVEL UP!: a banner with the new tier, fading out over its time (XP_BAR.banner)
@@ -217,6 +222,11 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
         ctx.fillStyle = '#f1f0f7';
         ctx.font = '800 52px system-ui, sans-serif';
         ctx.fillText(txt().over, W / 2, H / 2 - 30);
+        const L = LEVELS[levelId()];
+        ctx.font = '800 15px system-ui, sans-serif';
+        ctx.fillStyle = L.color;
+        ctx.fillText(L.label, W / 2, H / 2 - 82);
+        ctx.fillStyle = '#f1f0f7';
         ctx.font = '600 20px system-ui, sans-serif';
         ctx.fillStyle = '#22d3ee';
         ctx.fillText(`${txt().score} ${g.enemies.score} · ${Math.floor(g.distance / PX_PER_M)} m · ${g.enemies.killed} ${txt().kills} · LV ${g.prog.level}`, W / 2, H / 2 + 12);
@@ -408,7 +418,7 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
     const boss = { who: null, trail: 1, hold: 0 };
     let bossNow = null;
     function drawBossBar() {
-        const s = bossNow, B = BOSS_BAR, life = Math.max(0, s.hp) / s.def.hp;
+        const s = bossNow, B = BOSS_BAR, life = Math.max(0, s.hp) / s.maxHp;
         const x = s.x - B.w / 2, y = s.y - s.drawH - B.gap - B.h;
         ctx.save();
         ctx.fillStyle = 'rgba(10, 6, 24, 0.8)';
@@ -433,7 +443,7 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
     h.bossBar = (s, dt) => {
         bossNow = s;
         if (!s) { boss.who = null; return; }
-        const life = Math.max(0, s.hp) / s.def.hp;
+        const life = Math.max(0, s.hp) / s.maxHp;
         if (boss.who !== s) { boss.who = s; boss.trail = life; boss.hold = 0; boss.hp = s.hp; }
         if (s.hp < boss.hp) boss.hold = BOSS_BAR.hold;          // a new blow: the trail waits again
         boss.hp = s.hp;
@@ -442,7 +452,7 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
         boss.trail = Math.max(boss.trail, life);
         at(s.x, s.y - s.drawH - BOSS_BAR.gap, scale(), drawBossBar);
     };
-    h.bossInfo = () => (boss.who ? { trail: boss.trail, hold: boss.hold, life: Math.max(0, boss.who.hp) / boss.who.def.hp } : null);
+    h.bossInfo = () => (boss.who ? { trail: boss.trail, hold: boss.hold, life: Math.max(0, boss.who.hp) / boss.who.maxHp } : null);
     // For the tests: what the hearts are doing now
     h.info = () => ({ shake: life.shake, pop: life.pop, lost: life.lost, last: g.hero.hp === 1,
         bar: { level: bar.level, shown: bar.shown, flash: bar.flash, nums: bar.nums } });

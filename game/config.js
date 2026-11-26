@@ -339,11 +339,26 @@ export const DIFFICULTY = {
     rampM: 3000,
     gapScale: [1, 0.75]               // × the metres between two enemies (SPAWNS.gapM)
 };
-// How hard it is at distM metres: { speed, gapScale }; one object, reused
-const level = { speed: 0, gapScale: 1 };
+// The three levels, chosen in the menu (plan §9): each a preset over the numbers above, no code of its own.
+// speed: the road's [start, fastest] px/s; gap: × the metres between enemies; enemyHp: × their life (rounded
+// up); attackAll: every enemy attacks (else its own chance); hearts: his life; drops: × the chance an enemy
+// drops a power-up; bossEveryM: the first boss there, and one every so many metres after; xp: × all XP.
+// Fairness: no level shortens a warning (every telegraph stays ≥ 0.5 s): it is speed, numbers and stamina.
+export const LEVELS = {
+    medium: { label: 'MEDIUM', color: '#22d3ee', speed: [300, 450], gap: 1, enemyHp: 1, attackAll: false, hearts: 3, drops: 1, bossEveryM: 1000, xp: 1 },
+    hard: { label: 'HARD', color: '#fb923c', speed: [340, 520], gap: 0.8, enemyHp: 1.5, attackAll: true, hearts: 3, drops: 0.75, bossEveryM: 800, xp: 1.5 },
+    insane: { label: "DON'T EVEN TRY IT", color: '#f43f5e', speed: [380, 600], gap: 0.6, enemyHp: 2, attackAll: true, hearts: 1, drops: 0.5, bossEveryM: 600, xp: 2 }
+};
+let current = 'medium';
+export const setLevel = (id) => { if (LEVELS[id]) current = id; };
+export const levelId = () => current;
+export const level = () => LEVELS[current];
+
+// How hard it is at distM metres, on the chosen level: { speed, gapScale }; one object, reused
+const now = { speed: 0, gapScale: 1 };
 export function difficulty(distM) {
-    const k = Math.min(1, Math.max(0, distM / DIFFICULTY.rampM));
-    level.speed = DIFFICULTY.speed[0] + (DIFFICULTY.speed[1] - DIFFICULTY.speed[0]) * k;
-    level.gapScale = DIFFICULTY.gapScale[0] + (DIFFICULTY.gapScale[1] - DIFFICULTY.gapScale[0]) * k;
-    return level;
+    const k = Math.min(1, Math.max(0, distM / DIFFICULTY.rampM)), L = LEVELS[current];
+    now.speed = L.speed[0] + (L.speed[1] - L.speed[0]) * k;
+    now.gapScale = (DIFFICULTY.gapScale[0] + (DIFFICULTY.gapScale[1] - DIFFICULTY.gapScale[0]) * k) * L.gap;
+    return now;
 }        // s an enemy shows white when hit

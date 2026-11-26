@@ -14,11 +14,19 @@ async function withPage(opts, body) {
     try { await body(page); } finally { await page.context().close(); }
 }
 const gameFiles = (page) => page.evaluate(() => performance.getEntriesByType('resource').map(r => new URL(r.name).pathname).filter(p => p.startsWith('/game/')));
-const openGame = async (page) => {
+// Opens the game and starts a run from its menu (plan §9): Start, then a level (MEDIUM unless told)
+const openMenu = async (page) => {
     await page.evaluate(() => window.runTerminalCommand('ramrush'));
     await page.locator('#rr-overlay').waitFor();
     await page.waitForFunction(() => document.querySelector('#rr-overlay .rr-status')?.textContent === '', null, { timeout: 8000 });
 };
+const startRun = (page, level = 'medium') => page.evaluate(async (level) => {
+    document.querySelector('.rr-menu .rr-start').click();
+    document.querySelector(`.rr-menu .rr-level[data-level="${level}"]`).click();
+    const m = await import('/game/main.js');
+    for (let k = 0; k < 300 && !(m.state() && m.state().mode === 'play'); k++) await new Promise(r => setTimeout(r, 10));
+}, level);
+const openGame = async (page, level = 'medium') => { await openMenu(page); await startRun(page, level); };
 const leftovers = (page) => page.evaluate(() => ({
     overlay: !!document.getElementById('rr-overlay'),
     style: !!document.getElementById('rr-style'),
@@ -1718,7 +1726,7 @@ describe('RAM RUSH: XP, levels and the RAM tier (step 7)', () => {
         assert.equal(s.records.level, 2);
         assert.ok(s.records.distance > 0);
         const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('ramrush-records')));
-        assert.deepEqual(stored, s.records);
+        assert.deepEqual(stored.medium, s.records, 'kept as MEDIUM\'s (each level has its own)');
         await page.waitForTimeout(500);
         await page.keyboard.press('Space');
         await waitState(page, (s) => !s.over, 1000);
@@ -2246,7 +2254,7 @@ describe('RAM RUSH: the sounds', () => {
         await ready(page);
         await page.keyboard.press('KeyM');
         await waitState(page, (s) => s.sound.muted === true, 2000);
-        assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('ramrush-sound'))), { muted: true });
+        assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('ramrush-sound'))), { muted: true, volume: 1 });
         const before = await sound(page);
         await page.keyboard.press('KeyJ');
         await waitState(page, (s) => s.thrown === 1, 2000);
@@ -2628,5 +2636,159 @@ describe('RAM RUSH: power-ups, Overclock CPU (4b)', () => {
             return { road: [...road].sort(), drop: [...drop].sort() };
         });
         assert.ok(out.road.includes('overclock') && out.drop.includes('overclock'), JSON.stringify(out));
+    }));
+});
+
+describe('RAM RUSH: the menu and the difficulty (9)', () => {
+    const focused = (page) => page.evaluate(() => {
+        const a = document.activeElement;
+        return a.dataset.act || a.dataset.level || a.className;
+    });
+
+    it('it opens on its menu (its picture fetched with the game): Start, Leaderboard (soon, and it says so), Exit; nothing runs meanwhile', () => withPage(DESK, async (page) => {
+        await openMenu(page);
+        const files = await gameFiles(page);
+        assert.ok(files.includes('/game/assets/menu.webp'), files.join());
+        assert.equal(await page.locator('.rr-menu .rr-main').isVisible(), true);
+        assert.equal(await focused(page), 'start', 'Start has the focus');
+        assert.equal(await page.evaluate(async () => (await import('/game/main.js')).state()), null, 'no run yet');
+        // the buttons lie on the painted ones, and are big enough for a finger
+        for (const sel of ['.rr-start', '.rr-board', '.rr-exit']) {
+            const b = await page.locator(`.rr-menu ${sel}`).boundingBox();
+            assert.ok(b.width >= 44 && b.height >= 44, `${sel}: ${b.width}x${b.height}`);
+        }
+        assert.equal(await page.locator('.rr-board').getAttribute('aria-disabled'), 'true');
+        await page.locator('.rr-board').click({ force: true });     // (aria-disabled: Playwright would wait for it to enable)
+        assert.match(await page.locator('.rr-note').textContent(), /σύντομα/);
+        // keys in the menu are the menu's: J throws nothing, the game does not start
+        await page.keyboard.press('KeyJ');
+        assert.equal(await page.evaluate(async () => (await import('/game/main.js')).state()), null);
+        // and Space presses the button in focus (the game does not take it for a jump)
+        await page.locator('.rr-start').focus();
+        await page.keyboard.press('Space');
+        assert.equal(await page.locator('.rr-levels').isVisible(), true, 'Space on Start: the levels');
+        assert.deepEqual(page.problems, []);
+    }));
+
+    it('by keys: arrows move between the buttons, Enter on Start shows the levels (the last chosen in focus), Esc back, Esc again out to the prompt', () => withPage(DESK, async (page) => {
+        await openMenu(page);
+        await page.keyboard.press('ArrowRight');
+        assert.equal(await focused(page), 'board');
+        await page.keyboard.press('ArrowRight');
+        assert.equal(await focused(page), 'exit');
+        await page.keyboard.press('ArrowRight');
+        assert.equal(await focused(page), 'start', 'round again');
+        await page.keyboard.press('Enter');
+        assert.equal(await page.locator('.rr-levels').isVisible(), true);
+        assert.equal(await focused(page), 'medium');
+        await page.keyboard.press('ArrowDown');
+        assert.equal(await focused(page), 'hard');
+        await page.keyboard.press('Escape');
+        assert.equal(await page.locator('.rr-main').isVisible(), true, 'back to the menu');
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !document.getElementById('rr-overlay'));
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'cli-input', 'at the prompt');
+    }));
+
+    it('Exit leaves for the prompt; a level chosen starts the run with it', () => withPage(DESK, async (page) => {
+        await openMenu(page);
+        await page.locator('.rr-exit').click();
+        await page.waitForFunction(() => !document.getElementById('rr-overlay'));
+        await openMenu(page);
+        await page.locator('.rr-start').click();
+        await page.locator('.rr-level[data-level="hard"]').click();
+        await waitState(page, (s) => s.mode === 'play' && s.difficulty === 'hard' && s.distance > 0, 3000);
+        assert.equal(await page.locator('.rr-menu').isVisible(), false);
+    }));
+
+    it('the levels are presets over the same game: HARD and DON\'T EVEN TRY IT run faster, enemies tougher and all attacking, the boss sooner, fewer drops, more XP, and one heart on the last; no warning gets shorter', () => withPage(DESK, async (page) => {
+        await openMenu(page);
+        const out = await page.evaluate(async () => {
+            const cfg = await import('/game/config.js');
+            const { createEnemies } = await import('/game/enemies.js');
+            const { createHero } = await import('/game/hero.js');
+            const { createProgression } = await import('/game/progression.js');
+            const frames = await (await fetch('/game/assets/enemies.json')).json();
+            const res = {};
+            for (const id of ['medium', 'hard', 'insane']) {
+                cfg.setLevel(id);
+                const e = createEnemies(null, frames, { rng: () => 0.99 });
+                e.natural = false;
+                e.spawn('blueRunner', 900);
+                const runner = e.list()[0];
+                // a Spy Drone's warning: how long it lasts on this level
+                const d = createEnemies(null, frames);
+                d.natural = false;
+                d.spawn('spyDrone', 700, true);
+                const link = { box: { x: 200, y: 342, w: 52, h: 118 }, hit: () => false };
+                let warn = 0;
+                for (let k = 0; k < 400; k++) { d.update(1 / 60, 0, 0, link, null, null); if (d.list()[0] && d.list()[0].state === 'telegraph') warn += 1 / 60; }
+                res[id] = { start: cfg.difficulty(0).speed, end: cfg.difficulty(5000).speed, hp: runner.hp, attacks: runner.attacks,
+                    boss: e.bossAtM, hearts: createHero(null, {}).hp, xp: createProgression().fromRun(10, 100), warn: Math.round(warn * 10) / 10 };
+            }
+            cfg.setLevel('medium');
+            return res;
+        });
+        const { medium: m, hard: h, insane: x } = out;
+        assert.deepEqual([m.start, m.end, m.hp, m.attacks, m.boss, m.hearts], [300, 450, 2, false, 1000, 3], 'MEDIUM is the game as it was');
+        assert.ok(h.start > m.start && x.start > h.start && x.end > h.end, 'faster');
+        assert.ok(h.hp > m.hp && x.hp > h.hp, 'tougher');
+        assert.deepEqual([h.attacks, x.attacks], [true, true], 'all attack (a die that would have said no)');
+        assert.ok(h.boss < m.boss && x.boss < h.boss, 'the boss sooner');
+        assert.deepEqual([h.hearts, x.hearts], [3, 1]);
+        assert.ok(h.xp > m.xp && x.xp > h.xp, 'more XP');
+        assert.ok(m.warn >= 0.5 && h.warn === m.warn && x.warn === m.warn, `the warning stays: ${m.warn} / ${h.warn} / ${x.warn} s`);
+    }));
+
+    it('on DON\'T EVEN TRY IT: one heart in the HUD and the level written under the XP bar; game over says it, and a Menu button leads back to choose again', () => withPage(DESK, async (page) => {
+        await openGame(page, 'insane');
+        let s = await gameState(page);
+        assert.deepEqual([s.difficulty, s.maxHp, s.hp], ['insane', 1, 1]);
+        await page.evaluate(async () => (await import('/game/main.js')).testHp(0));
+        await waitState(page, (s) => s.over === true, 2000);
+        assert.equal(await page.locator('.rr-tomenu').isVisible(), true);
+        await page.locator('.rr-tomenu').click();
+        assert.equal(await page.locator('.rr-main').isVisible(), true);
+        s = await gameState(page);
+        assert.equal(s.mode, 'menu');
+        assert.equal(s.sound.music, false, 'the music stops in the menu');
+    }));
+
+    it('records are kept apart for each level; records from before the levels count as MEDIUM\'s; the levels screen shows each', () => withPage({ ...DESK, storage: { 'ramrush-records': JSON.stringify({ score: 70, level: 2, distance: 400 }) } }, async (page) => {
+        await openGame(page, 'hard');
+        await page.evaluate(async () => { const m = await import('/game/main.js'); m.testXp(5); m.testHp(0); });
+        await waitState(page, (s) => s.over === true, 2000);
+        const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('ramrush-records')));
+        assert.deepEqual(stored.medium, { score: 70, level: 2, distance: 400 }, 'the old ones: MEDIUM\'s, untouched');
+        assert.ok(stored.hard && stored.hard.level >= 1, JSON.stringify(stored));
+        assert.deepEqual(stored.insane, { score: 0, level: 0, distance: 0 });
+        await page.locator('.rr-tomenu').click();
+        await page.locator('.rr-start').click();
+        assert.match(await page.locator('.rr-level[data-level="medium"] small').textContent(), /70 · 400 m/);
+        assert.match(await page.locator('.rr-level[data-level="insane"] small').textContent(), /κανένα/);
+    }));
+
+    it('the volume slider sets the sound and is remembered on this device', () => withPage(DESK, async (page) => {
+        await openMenu(page);
+        await page.locator('.rr-vol input').fill('40');
+        const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('ramrush-sound')));
+        assert.deepEqual(kept, { muted: false, volume: 0.4 });
+        await startRun(page);
+        assert.ok(Math.abs((await gameState(page)).sound.gain - 0.4) < 0.001);
+        await page.keyboard.press('Escape');
+        await openMenu(page);
+        assert.equal(await page.locator('.rr-vol input').inputValue(), '40');
+    }));
+
+    it('a phone held upright: the menu waits under the request to turn; sideways, there it is', () => withPage({ width: 390, height: 844, mobile: true }, async (page) => {
+        await openMenu(page);
+        await page.waitForFunction(() => document.querySelector('.rr-menu').hidden === true, null, { timeout: 3000 });
+        await page.setViewportSize({ width: 844, height: 390 });
+        await page.locator('.rr-menu .rr-main').waitFor({ state: 'visible', timeout: 3000 });
+        const b = await page.locator('.rr-start').boundingBox();
+        assert.ok(b.width >= 44 && b.height >= 44, `${b.width}x${b.height}`);
+        await page.locator('.rr-start').tap();
+        await page.locator('.rr-level[data-level="medium"]').tap();
+        await waitState(page, (s) => s.mode === 'play' && s.distance > 0, 3000);
     }));
 });

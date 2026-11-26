@@ -20,7 +20,8 @@ const TAP_MS = 300;        // a touch shorter than this that did not travel is a
 
 // isParry / isPause / isMute (clientX, clientY): whether a press there is on the parry / the pause / the
 // sound button (main.js knows where they are); a press on a button is only that: no throw, no swipe
-export function createInput(surface, { isParry = () => false, isPause = () => false, isMute = () => false } = {}) {
+// idle(): while true (the menu is up) the game's keys and touches are left alone, for the menu's own
+export function createInput(surface, { isParry = () => false, isPause = () => false, isMute = () => false, idle = () => false } = {}) {
     const held = { left: false, right: false };
     let ev = fresh();
     // jumpUp: a release before this frame's press (it ends the jump already under way); jumpUpAfter: a
@@ -31,7 +32,7 @@ export function createInput(surface, { isParry = () => false, isPause = () => fa
     function fresh() { return { jump: 0, jumpUp: false, jumpUpAfter: false, down: 0, nudge: 0, throw: 0, aim: null, pause: 0, parry: 0, mute: 0, any: false }; }
 
     function onKeyDown(e) {
-        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.ctrlKey || e.metaKey || e.altKey || idle()) return;
         const a = KEYS[e.code];
         if (!a) return;
         ev.any = true;
@@ -47,6 +48,7 @@ export function createInput(surface, { isParry = () => false, isPause = () => fa
         else if (a === 'mute') ev.mute++;
     }
     function onKeyUp(e) {
+        if (idle()) return;
         const a = KEYS[e.code];
         if (!a) return;
         e.stopPropagation();
@@ -63,6 +65,7 @@ export function createInput(surface, { isParry = () => false, isPause = () => fa
     // and is not a tap (no throw)
     function onPointerDown(e) {
         ev.any = true;
+        if (idle()) return;
         if (e.pointerType === 'mouse' && e.button === 2) { ev.parry++; return; }
         if (e.button > 0) return;
         if (isPause(e.clientX, e.clientY)) { ev.pause++; return; }
