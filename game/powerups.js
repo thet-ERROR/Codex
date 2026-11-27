@@ -170,6 +170,14 @@ export function createPowerups({ rng = Math.random, reducedMotion = false } = {}
             ctx.strokeStyle = '#a3e635'; ctx.lineWidth = 2.5 * s;
             ctx.beginPath(); ctx.moveTo(-14 * s, -9 * s); ctx.lineTo(-6 * s, -5 * s); ctx.moveTo(14 * s, -9 * s); ctx.lineTo(6 * s, -5 * s); ctx.stroke();
         },
+        psu(ctx, s) {
+            // a lightning bolt: the surge
+            ctx.fillStyle = '#facc15';
+            ctx.beginPath();
+            ctx.moveTo(3 * s, -14 * s); ctx.lineTo(-8 * s, 2 * s); ctx.lineTo(-1 * s, 2 * s);
+            ctx.lineTo(-4 * s, 14 * s); ctx.lineTo(8 * s, -3 * s); ctx.lineTo(1 * s, -3 * s); ctx.closePath();
+            ctx.fill();
+        },
         overclock(ctx, s) {
             // a CPU: a chip with its pins
             ctx.fillStyle = '#fb923c';
@@ -235,6 +243,7 @@ export function createPowerups({ rng = Math.random, reducedMotion = false } = {}
     p.drawAura = (ctx, box) => {
         drawShield(ctx, box);
         drawSprint(ctx, box);
+        drawMagnet(ctx, box);
         if (!p.isOn('xmp')) return;
         if (blinkOff(p.remaining('xmp'))) return;
         const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
@@ -275,6 +284,19 @@ export function createPowerups({ rng = Math.random, reducedMotion = false } = {}
             }
             ctx.stroke();
         }
+        ctx.restore();
+    }
+
+    // PSU Surge: the magnet's field, a faint gold ring that breathes (still with reduced motion)
+    function drawMagnet(ctx, box) {
+        if (!p.isOn('psu') || blinkOff(p.remaining('psu'))) return;
+        const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+        const r = POWERUPS.psu.magnet * (reducedMotion ? 0.5 : 0.45 + 0.05 * Math.sin(p.t * 4));
+        ctx.save();
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 8]);
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
     }
 

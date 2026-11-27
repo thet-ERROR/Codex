@@ -57,13 +57,15 @@ export function createAudio() {
         }));
     }).then(() => { if (a.musicOn) startLoop(); }, () => {});
 
-    a.play = (name, { volume = 1 } = {}) => {
+    // rate: its pitch (the coins climb with a streak); the frequent ones vary a little by themselves
+    a.play = (name, { volume = 1, rate = 0 } = {}) => {
         a.asked[name] = (a.asked[name] || 0) + 1;
         const buf = buffers[name];
         if (!buf || a.muted || a.closed || a.voices >= VOICES) return;
         const src = ctx.createBufferSource();
         src.buffer = buf;
-        if (VARY.has(name)) src.playbackRate.value = 0.95 + Math.random() * 0.1;
+        if (rate) src.playbackRate.value = rate;
+        else if (VARY.has(name)) src.playbackRate.value = 0.95 + Math.random() * 0.1;
         const g = ctx.createGain();
         g.gain.value = vol[name] * volume;
         src.connect(g).connect(master);

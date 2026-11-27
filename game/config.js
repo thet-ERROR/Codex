@@ -50,6 +50,17 @@ export const POWERUPS = {
         color: '#fb923c',
         dropChance: 0.04,
         road: 2
+    },
+    // a magnet: the coins within `magnet` px fly to him, and their XP is × coinXp
+    psu: {
+        name: 'PSU Surge', label: 'PSU',
+        duration: 10,
+        mults: {},
+        magnet: 260,
+        coinXp: 2,
+        color: '#facc15',
+        dropChance: 0.04,
+        road: 2
     }
 };
 export const POWERUP_WARN = 3;       // s: the last seconds blink (plan §8c.5)
@@ -64,6 +75,12 @@ export const HUD_SCALE = { minFont: 14, baseFont: 12, max: 2.2, compactBelow: 70
 export const STAT_CAPS = { speedMult: [0.5, 2.2], rofMult: [0.4, 2], damageMult: [0.5, 2.5] };
 
 // Pickups on the road
+// Coins (plan §6b item 4): rows at running height (heights[0] px over the road: run through them) or high
+// (heights[1]: a jump), an arc over each barrier (up to arcTop at its middle), a row `over` px above each
+// platform. spacing px apart; every gapM metres a row of their own (row ± 1 coins). Each gives xp XP; with
+// PSU Surge on they fly to him at `pull` px/s.
+export const COINS = { radius: 11, spacing: 42, row: 6, arc: 7, heights: [40, 150], arcTop: 175, over: 40,
+    highChance: 0.3, firstM: 30, gapM: [18, 34], xp: 1, pool: 40, pull: 900 };
 export const PICKUPS = {
     gapM: [400, 700],                 // metres between two, never closer than the first number
     heights: [70, 175],               // px above the road: reached running, or with a jump
@@ -304,14 +321,17 @@ export const OBSTACLES = {
         cycle: { off: 0.8, warn: 0.3, on: 1.2 } }
 };
 // Where they come: from firstM, every gapM metres (× the difficulty's gapScale), the kinds by zones of
-// SPAWNS.zoneM; never closer than minGap px to the last one, never while a boss stands, and a slide one never
-// while a laser (Spy Drone, boss) is about. cars: the flying cars far behind (decor, no hitbox).
+// SPAWNS.zoneM; never while a boss stands, and a slide one never while a laser (Spy Drone, boss) is about.
+// A faster pace (asked 2026-11-27): close together, but never closer to the last one than minGap px or
+// minGapS seconds of road at the speed then, whichever is more: room to land from a jump before the next.
+// cars: the flying cars far behind (decor, no hitbox).
 export const OBSTACLE_SPAWNS = {
-    firstM: 120,
-    gapM: [60, 110],
+    firstM: 70,
+    gapM: [26, 46],
     zones: [['barrier'], ['barrier', 'boomGate'], ['barrier', 'boomGate', 'cables', 'sign'],
         ['barrier', 'boomGate', 'cables', 'sign', 'laserGrid']],
     minGap: 400,
+    minGapS: 1.0,
     pool: 4,
     cars: { pool: 3, every: [3, 8], parallax: 0.55, y: [285, 345], scale: [0.4, 0.6], speed: [60, 160], back: 0.3 }
 };
@@ -324,8 +344,8 @@ export const PLATFORMS = {
     heights: [90, 140],
     pieces: [3, 8],
     breakable: { chance: 0.25, crack: 0.6, fall: 900 },
-    firstM: 300,
-    gapM: [70, 150],
+    firstM: 200,
+    gapM: [45, 90],
     pool: 4,
     drop: 0.25                        // s after ↓ on one, he falls through it (and any under it)
 };

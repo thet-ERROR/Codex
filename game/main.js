@@ -20,6 +20,7 @@ import { createPowerups } from './powerups.js';
 import { createEnemies } from './enemies.js';
 import { createObstacles } from './obstacles.js';
 import { createPlatforms } from './platforms.js';
+import { createCoins } from './coins.js';
 import { createProgression, saveRecords, readRecords } from './progression.js';
 import { PX_PER_M, POWERUPS, PARRY, PAUSE_BUTTON, SOUND_BUTTON, XP_BAR, HUD_SCALE, LEVELS, setLevel, levelId, difficulty } from './config.js';
 import { createInput } from './input.js';
@@ -45,7 +46,7 @@ const TEXT = {
         rotate: 'Γύρισε το κινητό', rotateSub: 'Το RAM RUSH παίζεται οριζόντια',
         levelUp: 'LEVEL UP!', best: 'Ρεκόρ', newBest: 'ΝΕΟ ΡΕΚΟΡ!', boss: 'MALWARE CORE',
         fx: { speed: 'ταχύτητα', rate: 'ρυθμός', damage: 'ζημιά', shield: (n) => `ασπίδα · ${n} χτύπημα`, drone: (s) => `drone · βολή ανά ${s} s`,
-            sprint: (x) => `sprint ${x} · ασυλία σε εμπόδια` },
+            sprint: (x) => `sprint ${x} · ασυλία σε εμπόδια`, magnet: (x) => `μαγνήτης coins · XP ×${x}` },
         keys: '↑ / W / Space άλμα (×2 διπλό)   ↓ / S slide   ← → κίνηση   J / X / κλικ RAM   E / δεξί κλικ parry   P παύση   M ήχος   Esc έξοδος',
         swipes: ['Πάτα: RAM   Σύρε ↑ άλμα, ξανά: διπλό', 'Σύρε ↓ slide   Σύρε ← → κίνηση'],
         menu: { start: 'Έναρξη', board: 'Leaderboard', soon: 'ΣΥΝΤΟΜΑ', soonNote: 'Το leaderboard έρχεται σύντομα.', exit: 'Έξοδος',
@@ -58,7 +59,7 @@ const TEXT = {
         rotate: 'Turn your phone sideways', rotateSub: 'RAM RUSH is played in landscape',
         levelUp: 'LEVEL UP!', best: 'Best', newBest: 'NEW RECORD!', boss: 'MALWARE CORE',
         fx: { speed: 'speed', rate: 'rate', damage: 'damage', shield: (n) => `shield · ${n} hit${n > 1 ? 's' : ''}`, drone: (s) => `drone · a shot every ${s} s`,
-            sprint: (x) => `sprint ${x} · obstacles can't touch you` },
+            sprint: (x) => `sprint ${x} · obstacles can't touch you`, magnet: (x) => `coin magnet · XP ×${x}` },
         keys: '↑ / W / Space jump (×2 double)   ↓ / S slide   ← → move   J / X / click RAM   E / right click parry   P pause   M sound   Esc exit',
         swipes: ['Tap: RAM   Swipe ↑ jump, again: double', 'Swipe ↓ slide   Swipe ← → move'],
         menu: { start: 'Start', board: 'Leaderboard', soon: 'SOON', soonNote: 'The leaderboard is coming soon.', exit: 'Exit',
@@ -404,6 +405,10 @@ export async function open() {
         g.immune.box = g.heroLink.box;
         g.obstacles.update(wdt, g.speed * wdt, g.distance / PX_PER_M, g.powerups.isOn('overclock') ? g.immune : g.heroLink, g.enemies);
         g.enemies.noLasers = g.obstacles.blocksLasers();
+        // the coins: PSU Surge pulls them in; each taken rings a little higher in a streak
+        const got = g.coins.got;
+        g.coins.update(wdt, g.speed * wdt, g.distance / PX_PER_M, g.heroLink, g.platforms, g.obstacles, g.powerups.isOn('psu') ? POWERUPS.psu.magnet : 0);
+        if (g.coins.got > got) audio.play('coin', { rate: 1 + Math.min(g.coins.streak, 10) * 0.04 });
         g.enemies.update(wdt, g.speed * wdt, g.distance / PX_PER_M, g.heroLink, g.rams, g.powerups);
         g.powerups.update(wdt, g.speed * wdt, g.distance / PX_PER_M, g.heroLink.box, g.rams);
         if (g.rams.thrown > thrown) audio.play('ram_throw');
@@ -415,6 +420,7 @@ export async function open() {
         }
         g.platforms.draw(ctx);
         g.obstacles.draw(ctx);
+        g.coins.draw(ctx);
         g.powerups.draw(ctx);
         g.enemies.draw(ctx);
         g.powerups.drawAura(ctx, g.heroLink.box);
@@ -427,8 +433,9 @@ export async function open() {
         hud.parryButton();
         hud.pauseButton(false);
         hud.soundButton(audio.muted);
+        hud.stats(dt, Math.floor(g.distance / PX_PER_M), g.coins.count);
         // XP: the enemies' and the distance's; a level up raises his RAM tier (the throws hit harder)
-        if (g.prog.set(g.prog.fromRun(g.enemies.xp, g.distance / PX_PER_M))) {
+        if (g.prog.set(g.prog.fromRun(g.enemies.xp + g.coins.xp, g.distance / PX_PER_M))) {
             g.levelT = XP_BAR.banner;
             g.powerups.base.damageMult = g.prog.tier().damage;
             audio.play('level_up');
@@ -564,6 +571,8 @@ export async function open() {
             g.platforms = createPlatforms(obstacleSheet, obstacleFrames, { reducedMotion });
             g.platforms.natural = !g.quiet;
             g.hero.floors = g.platforms;
+            g.coins = createCoins({ reducedMotion });
+            g.coins.natural = !g.quiet;
             // a blow goes to the shield first (Liquid Cooling), then to his life
             g.heroLink = { box: g.hero.box(), hit: (d) => {
                 if (g.hero.invuln > 0 || g.hero.hp <= 0) return false;
@@ -617,6 +626,7 @@ export const state = () => {
         sound: { muted: game.audio.muted, loaded: game.audio.loaded, ctx: game.audio.state ? game.audio.state() : 'none',
             gain: game.audio.gain ? game.audio.gain() : 0, asked: { ...game.audio.asked }, heard: { ...game.audio.heard }, loop: game.audio.loop ? game.audio.loop() : null, music: game.audio.musicOn },
         hp: h.hp, invuln: h.invuln, over: !!game.over,
+        coins: game.coins.count, coinXp: game.coins.xp, coinList: game.coins.list(),
         platforms: game.platforms.list(), obstacles: game.obstacles.list(), cars: game.obstacles.cars(), obstacleHits: game.obstacles.hits, ceiling: h.ceiling,
         enemies: game.enemies.list(), spikes: game.enemies.spikes(), killed: game.enemies.killed, score: game.enemies.score, xp: game.enemies.xp,
         parryCool: game.parryCool, parries: game.enemies.parries,
@@ -633,7 +643,9 @@ export const testSpawnPickup = (id, x, y) => !!(game && game.powerups && game.po
 // (calm, only walking, unless { attack: true })
 export const testSpawnEnemy = (id, x, opts = {}) => !!(game && game.enemies && game.enemies.spawn(id, x, !!opts.attack));
 // … and a quiet road: no enemies of their own, so a test about something else is not disturbed
-export const testQuiet = () => { if (game) { game.quiet = true; if (game.enemies) game.enemies.natural = false; if (game.obstacles) game.obstacles.natural = false; if (game.platforms) game.platforms.natural = false; } };
+export const testQuiet = () => { if (game) { game.quiet = true; if (game.enemies) game.enemies.natural = false; if (game.obstacles) game.obstacles.natural = false; if (game.platforms) game.platforms.natural = false; if (game.coins) game.coins.natural = false; } };
+// … a row of coins: from x, n of them, h px over the road
+export const testCoins = (x, n, h) => (game && game.coins ? game.coins.row(x, n, h) : 0);
 // … a platform: x, its height over the road, how many pieces, breakable or not
 export const testSpawnPlatform = (x, height, n, breakable) => !!(game && game.platforms && game.platforms.spawn(x, height, n, breakable));
 // … an obstacle on the road (the natural ones start at 120 m)

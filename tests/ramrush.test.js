@@ -339,7 +339,7 @@ describe('RAM RUSH: the HUD on a phone (8c.6)', () => {
                 get: (t, k) => k === 'fillText' ? (w) => words.push(w) : k === 'measureText' ? () => ({ width: 10 }) : (k in t ? t[k] : () => {}),
                 set: (t, k, v) => { t[k] = v; return true; }
             });
-            const fx = { speed: 'speed', rate: 'rate', damage: 'damage', shield: () => 'shield', drone: () => 'drone', sprint: () => 'sprint' };
+            const fx = { speed: 'speed', rate: 'rate', damage: 'damage', shield: () => 'shield', drone: () => 'drone', sprint: () => 'sprint', magnet: () => 'magnet' };
             const txt = () => ({ fx, paused: 'PAUSED', resume: 'P to resume', resumeTouch: 'Tap ▶ to resume' });
             const p = createPowerups();
             p.activate('xmp');
@@ -1563,7 +1563,7 @@ describe('RAM RUSH: power-ups, Liquid Cooling (4b)', () => {
             e.update(0.016, 0, 0, null, { hit: () => 5 }, { spawn: (id) => drops.push(id) });
             return { road, drops };
         });
-        assert.ok(out.road.xmp > out.road.cooling && out.road.cooling > 70, JSON.stringify(out.road));   // its weight: 2 of 9
+        assert.ok(out.road.xmp > out.road.cooling && out.road.cooling > 50, JSON.stringify(out.road));   // its weight: 2 of 11
         assert.deepEqual(out.drops, ['cooling']);
     }));
 
@@ -2048,7 +2048,7 @@ describe('RAM RUSH: the power-up rows (8c.5)', () => {
         await openSettled(page);
         const fx = await page.evaluate(async () => (await import('/game/main.js')).hudEffects());
         assert.deepEqual(fx, { xmp: 'RAM ×1.6 ταχύτητα · ×1.7 ρυθμός · ×1.5 ζημιά', cooling: 'ασπίδα · 1 χτύπημα', drone: 'drone · βολή ανά 0.8 s',
-            overclock: 'sprint ×1.4 · ασυλία σε εμπόδια' });
+            overclock: 'sprint ×1.4 · ασυλία σε εμπόδια', psu: 'μαγνήτης coins · XP ×2' });
     }));
 
     it('a row per power-up on, in the order taken; taken, its icon pops and its name shines for 1 s; taken again, it does so again', () => withPage(DESK, async (page) => {
@@ -2126,7 +2126,7 @@ describe('RAM RUSH: the floating +XP and the boss bar (8c.7)', () => {
         const texts = await page.evaluate(async () => {
             const { createHud } = await import('/game/hud.js');
             const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
-            const fx = { shield: () => '', drone: () => '', sprint: () => '' };
+            const fx = { shield: () => '', drone: () => '', sprint: () => '', magnet: () => '' };
             const h = createHud(ctx, { hudScale: 1 }, { txt: () => ({ fx }) });
             for (let n = 1; n <= 10; n++) { h.floatXp(100, 200, n); h.floats(0.01, 0); }
             return h.floatInfo().map(f => f.text).sort();
@@ -2388,7 +2388,7 @@ describe('RAM RUSH: obstacles on the road (6, 6c)', () => {
         assert.equal(out.low, 0);
     }));
 
-    it('where they come: from 120 m, the kinds of each zone, never closer than 400 px; none while a boss stands; only barriers while a laser is about', () => withPage(DESK, async (page) => {
+    it('where they come: from their first metre (config), the kinds of each zone, never closer than 400 px; none while a boss stands; only barriers while a laser is about', () => withPage(DESK, async (page) => {
         await openGame(page);
         const out = await page.evaluate(async () => {
             const { createObstacles } = await import('/game/obstacles.js');
@@ -2413,7 +2413,7 @@ describe('RAM RUSH: obstacles on the road (6, 6c)', () => {
             };
             const calm = { boss: () => null, justIn: () => false, lasersAbout: () => false, hold() {} };
             return {
-                calm: run(calm, 3), zones: OBSTACLE_SPAWNS.zones, zoneM: SPAWNS.zoneM,
+                calm: run(calm, 3), zones: OBSTACLE_SPAWNS.zones, zoneM: SPAWNS.zoneM, firstM: OBSTACLE_SPAWNS.firstM,
                 boss: run({ ...calm, boss: () => ({}) }, 3).seen.length,
                 // even with the metres between them all but gone, the 400 px rule holds on its own
                 tight: (() => { const was = OBSTACLE_SPAWNS.gapM; OBSTACLE_SPAWNS.gapM = [1, 2]; const r = run(calm, 4); OBSTACLE_SPAWNS.gapM = was; return r; })(),
@@ -2422,7 +2422,7 @@ describe('RAM RUSH: obstacles on the road (6, 6c)', () => {
         });
         const { seen, gapOk } = out.calm;
         assert.ok(seen.length > 15, `${seen.length} of them`);
-        assert.ok(seen[0][0] >= 120, `the first at ${seen[0][0]} m`);
+        assert.ok(seen[0][0] >= out.firstM, `the first at ${seen[0][0]} m`);
         for (const [m, id] of seen) assert.ok(out.zones[Math.min(out.zones.length - 1, Math.floor(m / out.zoneM))].includes(id), `${id} at ${m} m`);
         assert.ok(seen.some(([, id]) => id === 'laserGrid'), 'all kinds come, in the end');
         assert.equal(gapOk, true, 'never closer than 400 px');
@@ -2546,7 +2546,7 @@ describe('RAM RUSH: platforms in the air (6b)', () => {
         assert.ok(log.at(-1).ground && log.at(-1).up === 0);
     }));
 
-    it('where they come: from 300 m, low or high, 3 to 8 pieces, never over an obstacle, and an obstacle keeps off from under one', () => withPage(DESK, async (page) => {
+    it('where they come: from their first metre (config), low or high, 3 to 8 pieces, never over an obstacle, and an obstacle keeps off from under one', () => withPage(DESK, async (page) => {
         await openGame(page);
         const out = await page.evaluate(async () => {
             const { createPlatforms } = await import('/game/platforms.js');
@@ -2577,7 +2577,7 @@ describe('RAM RUSH: platforms in the air (6b)', () => {
             return { seen, bad, pushed, PLATFORMS };
         });
         assert.ok(out.seen.length > 10, `${out.seen.length}`);
-        assert.ok(out.seen[0].m >= 300);
+        assert.ok(out.seen[0].m >= out.PLATFORMS.firstM);
         for (const s of out.seen) {
             assert.ok(out.PLATFORMS.heights.includes(s.h));
             if (!s.b) assert.ok(s.n >= 3 && s.n <= 8, `${s.n} pieces`);
@@ -2790,5 +2790,128 @@ describe('RAM RUSH: the menu and the difficulty (9)', () => {
         await page.locator('.rr-start').tap();
         await page.locator('.rr-level[data-level="medium"]').tap();
         await waitState(page, (s) => s.mode === 'play' && s.distance > 0, 3000);
+    }));
+});
+
+describe('RAM RUSH: a faster pace, still fair (asked 2026-11-27)', () => {
+    it('obstacles come close together, yet never closer than a second of road at the speed then (room to land from a jump), even on the fastest level', () => withPage(DESK, async (page) => {
+        await openMenu(page);
+        const out = await page.evaluate(async () => {
+            const cfg = await import('/game/config.js');
+            const { createObstacles } = await import('/game/obstacles.js');
+            const frames = await (await fetch('/game/assets/obstacles.json')).json();
+            const res = {};
+            for (const id of ['medium', 'insane']) {
+                cfg.setLevel(id);
+                let seed = 6; const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+                const o = createObstacles(null, frames, { rng });
+                const calm = { boss: () => null, justIn: () => false, lasersAbout: () => false, hold() {} };
+                let m = 0, worst = Infinity, n = 0;
+                const spawn = o.spawn;
+                o.spawn = (kind, x) => {
+                    const before = o.list();
+                    if (before.length) {
+                        const right = Math.max(...before.map(b => b.x + b.w));
+                        worst = Math.min(worst, (1000 - right) / cfg.difficulty(m).speed);
+                    }
+                    n++;
+                    return spawn(kind, x);
+                };
+                for (; m < 3000;) { const sp = cfg.difficulty(m).speed / 60; m += sp / cfg.PX_PER_M; o.update(1 / 60, sp, m, null, calm); }
+                res[id] = { n, worst };
+            }
+            cfg.setLevel('medium');
+            return res;
+        });
+        assert.ok(out.medium.n > 50, `${out.medium.n} obstacles in 3 km`);
+        for (const [id, r] of Object.entries(out)) assert.ok(r.worst >= 0.99, `${id}: the closest was ${r.worst.toFixed(2)} s of road after the last`);
+    }));
+});
+
+describe('RAM RUSH: coins (6b), and PSU Surge (4b)', () => {
+    const coinsRow = (page, x, n, h) => page.evaluate(async ([x, n, h]) => (await import('/game/main.js')).testCoins(x, n, h), [x, n, h]);
+
+    it('running through a row takes each: the count and the XP rise, each rings, and the HUD shows metres and coins', () => withPage(DESK, async (page) => {
+        await openSettled(page);
+        assert.equal(await coinsRow(page, 420, 5, 40), 5);
+        await waitState(page, (s) => s.coins === 5, 4000);
+        const s = await gameState(page);
+        assert.equal(s.coinXp, 5);
+        assert.equal(s.sound.asked.coin, 5);
+        assert.equal(s.hearts.stats.c, 5);
+        assert.equal(s.hearts.stats.m, Math.floor(s.distance / 30));
+    }));
+
+    it('a high row is out of reach running; a jump takes it', () => withPage(DESK, async (page) => {
+        await openSettled(page);
+        await coinsRow(page, 600, 4, 150);
+        await waitState(page, (s) => s.coinList.length === 0, 4000);
+        assert.equal((await gameState(page)).coins, 0, 'ran under them');
+        await coinsRow(page, 700, 4, 150);
+        await page.evaluate(async () => {
+            const m = await import('/game/main.js');
+            for (const t0 = performance.now(); performance.now() - t0 < 4000;) {
+                const s = m.state(), c = s.coinList[0];
+                if (c && c.x < s.hero.box.x + 170) break;
+                await new Promise(r => requestAnimationFrame(r));
+            }
+            window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowUp', bubbles: true }));
+            await new Promise(r => setTimeout(r, 380));
+            window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowUp', bubbles: true }));
+        });
+        await waitState(page, (s) => s.coinList.length === 0, 4000);
+        assert.ok((await gameState(page)).coins >= 2, 'jumped for them');
+    }));
+
+    it('they come by themselves: an arc over each barrier (highest over its middle), a row over each platform, rows of their own; never where an obstacle hurts', () => withPage(DESK, async (page) => {
+        await openMenu(page);
+        const out = await page.evaluate(async () => {
+            const { createCoins } = await import('/game/coins.js');
+            const { createObstacles } = await import('/game/obstacles.js');
+            const { createPlatforms } = await import('/game/platforms.js');
+            const { COINS, PX_PER_M } = await import('/game/config.js');
+            const art = await (await fetch('/game/assets/obstacles.json')).json();
+            let seed = 8; const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+            const o = createObstacles(null, art, { rng }), p = createPlatforms(null, art, { rng }), c = createCoins({ rng });
+            const calm = { boss: () => null, justIn: () => false, lasersAbout: () => false, hold() {} };
+            let bad = 0, arcs = 0, overPlatform = 0, frames = 0, most = 0;
+            for (let m = 0; m < 2500; m += 5 / PX_PER_M) {
+                p.update(1 / 60, 5, m, o);
+                o.update(1 / 60, 5, m, null, calm);
+                c.update(1 / 60, 5, m, null, p, o, 0);
+                frames++;
+                const coins = c.list(); most = Math.max(most, coins.length);
+                // on the screen, a coin inside an obstacle's hurting part (with its radius) is a lure
+                for (const k of coins) if (k.x < 960) for (const ob of o.list()) {
+                    const b = ob.hazard;
+                    if (k.x + COINS.radius > b.x && k.x - COINS.radius < b.x + b.w && k.y + COINS.radius > b.y && k.y - COINS.radius < b.y + b.h) bad++;
+                }
+                // a barrier on the screen with coins over its middle, highest there
+                for (const ob of o.list()) if (ob.id === 'barrier' && ob.x < 700 && ob.x > 300) {
+                    const mid = ob.x + ob.w / 2, over = coins.filter(k => Math.abs(k.x - mid) < 140);
+                    if (over.length >= 5) {
+                        const top = over.reduce((a, k) => (k.y < a.y ? k : a)), low = Math.max(...over.map(k => k.y));
+                        if (Math.abs(top.x - mid) < 30 && low - top.y > 80) arcs++;     // a real curve, its peak over the middle
+                    }
+                }
+                for (const pl of p.list()) if (coins.some(k => k.x > pl.x && k.x < pl.x + pl.w && Math.abs(k.y - (pl.top - COINS.over)) < 1)) overPlatform++;
+            }
+            return { bad, arcs, overPlatform, most, total: c.count };
+        });
+        assert.equal(out.bad, 0, 'never a coin where an obstacle hurts');
+        assert.ok(out.arcs > 0, 'arcs over barriers');
+        assert.ok(out.overPlatform > 0, 'rows over platforms');
+        assert.ok(out.most > 10 && out.most <= 40, `${out.most} on the road at most`);
+    }));
+
+    it('PSU Surge: for 10 s the coins within reach fly to him, out-of-reach ones too, and each gives double XP', () => withPage(DESK, async (page) => {
+        await openSettled(page);
+        await page.evaluate(async () => (await import('/game/main.js')).testSpawnPickup('psu', 260, 400));
+        await waitState(page, (s) => s.powerups.some(p => p.id === 'psu'), 3000);
+        await coinsRow(page, 520, 4, 175);                    // over his head: he never jumps
+        await waitState(page, (s) => s.coins === 4, 4000);
+        const s = await gameState(page);
+        assert.equal(s.coinXp, 8, 'XP ×2');
+        assert.equal(s.hero.onGround, true);
     }));
 });

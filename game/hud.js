@@ -10,7 +10,7 @@
 // corner or centre, so its text is never under 14 px on the screen; with g.compact the secondary parts hide.
 // A desktop draws at scale 1, exactly as before.
 
-import { LEVELS, levelId, HEARTS, XP_BAR, XP_FLOAT, BOSS_BAR, RAM_TIERS, PX_PER_M, PARRY, POWERUPS, POWERUP_ROW, PAUSE_BUTTON, SOUND_BUTTON } from './config.js';
+import { COINS, LEVELS, levelId, HEARTS, XP_BAR, XP_FLOAT, BOSS_BAR, RAM_TIERS, PX_PER_M, PARRY, POWERUPS, POWERUP_ROW, PAUSE_BUTTON, SOUND_BUTTON } from './config.js';
 
 const W = 960, H = 540;
 
@@ -229,7 +229,7 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
         ctx.fillStyle = '#f1f0f7';
         ctx.font = '600 20px system-ui, sans-serif';
         ctx.fillStyle = '#22d3ee';
-        ctx.fillText(`${txt().score} ${g.enemies.score} · ${Math.floor(g.distance / PX_PER_M)} m · ${g.enemies.killed} ${txt().kills} · LV ${g.prog.level}`, W / 2, H / 2 + 12);
+        ctx.fillText(`${txt().score} ${g.enemies.score} · ${Math.floor(g.distance / PX_PER_M)} m · ${g.coins.count} coins · ${g.enemies.killed} ${txt().kills} · LV ${g.prog.level}`, W / 2, H / 2 + 12);
         const r = g.records;
         ctx.font = '600 15px system-ui, sans-serif';
         ctx.fillStyle = r.beat.score || r.beat.distance ? '#f0abfc' : 'rgba(241, 240, 247, 0.6)';
@@ -285,6 +285,7 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
         if (d.shield) return f.shield(d.shield);
         if (d.every) return f.drone(d.every);
         if (d.sprint) return f.sprint(x1(d.sprint));
+        if (d.magnet) return f.magnet(d.coinXp);
         return '';
     }
     const effects = {};
@@ -355,6 +356,38 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
         ctx.restore();
     }
     h.life = (dt) => at(0, 0, scale(), drawLife, dt);
+
+    // Top right, left of the buttons: the metres run and the coins (a coin pops when one is taken). The
+    // texts are made again only when a number changes.
+    const stats = { m: -1, c: -1, mText: '', cText: '', pop: 0 };
+    h.stats = (dt, metres, coins) => {
+        if (coins > stats.c && stats.c >= 0) stats.pop = 0.25;
+        stats.pop = Math.max(0, stats.pop - dt);
+        if (metres !== stats.m) { stats.m = metres; stats.mText = `${metres} m`; }
+        if (coins !== stats.c) { stats.c = coins; stats.cText = `${coins}`; }
+        at(W, 0, scale(), drawStats);
+    };
+    function drawStats() {
+        const right = SOUND_BUTTON.x - SOUND_BUTTON.size / 2 - 12, y = SOUND_BUTTON.y;
+        ctx.save();
+        ctx.font = '800 16px system-ui, sans-serif';
+        ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(13, 12, 29, 0.85)';
+        ctx.fillStyle = '#fde68a';
+        ctx.strokeText(stats.cText, right, y + 1); ctx.fillText(stats.cText, right, y + 1);
+        const cw = ctx.measureText(stats.cText).width;
+        // the coin
+        const r = COINS.radius * 0.8 * (1 + (reducedMotion ? 0 : stats.pop * 1.6)), cx = right - cw - 6 - r;
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath(); ctx.arc(cx, y, r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(cx, y, r * 0.65, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#f1f0f7';
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(13, 12, 29, 0.85)';
+        const mx = cx - COINS.radius - 14;
+        ctx.strokeText(stats.mText, mx, y + 1); ctx.fillText(stats.mText, mx, y + 1);
+        ctx.restore();
+    }
 
     // The sound button, left of the pause button: a speaker with its waves, or crossed out when off.
     // solid: drawn over the pause screen (like the pause button then)
@@ -454,7 +487,7 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
     };
     h.bossInfo = () => (boss.who ? { trail: boss.trail, hold: boss.hold, life: Math.max(0, boss.who.hp) / boss.who.maxHp } : null);
     // For the tests: what the hearts are doing now
-    h.info = () => ({ shake: life.shake, pop: life.pop, lost: life.lost, last: g.hero.hp === 1,
+    h.info = () => ({ stats: { m: stats.m, c: stats.c }, shake: life.shake, pop: life.pop, lost: life.lost, last: g.hero.hp === 1,
         bar: { level: bar.level, shown: bar.shown, flash: bar.flash, nums: bar.nums } });
     h.rows = (p) => [...p.active.values()].map(a => ({ id: a.id, remaining: a.remaining, since: p.t - (a.at ?? -99), blinkOff: p.blinkOff(a.remaining) }));
     h.xp = (dt) => at(0, 0, scale(), drawXp, dt);
