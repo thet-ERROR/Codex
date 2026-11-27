@@ -92,6 +92,10 @@ for k, p in pieces.items():
     sx, sy = spots[k]
     sheet.paste(p, (sx, sy))
     meta[k] = {'x': sx, 'y': sy, 'w': p.width, 'h': p.height, 'ax': p.width // 2, 'ay': p.height if k != 'drone' else p.height // 2}
+    # feet: px from the canvas bottom up to his lowest solid pixel (a run frame in the stride's flight has some;
+    # drawn in the air, hero.js lowers it by that, so his feet stay where they are)
+    if k != 'drone':
+        meta[k]['feet'] = p.height - p.getchannel('A').point(lambda a: 255 if a > 128 else 0).getbbox()[3]
 sheet.save(OUT / 'sprites.webp', 'WEBP', quality=86, method=6)
 (OUT / 'sprites.json').write_text(json.dumps(meta, indent=1))
 print({k: (v['w'], v['h']) for k, v in meta.items()}, (OUT / 'sprites.webp').stat().st_size, 'bytes')

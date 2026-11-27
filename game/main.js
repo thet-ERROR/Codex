@@ -613,7 +613,7 @@ export const state = () => {
     const h = game.hero;
     return {
         mode: game.mode, difficulty: levelId(), maxHp: h.maxHp,
-        hero: { x: h.x, y: h.y, vy: h.vy, bob: h.bob, frame: h.frame, onGround: h.onGround, jumps: h.jumps, box: h.box() },
+        hero: { x: h.x, y: h.y, vy: h.vy, bob: h.bob, frame: h.frame, art: h.art, lift: h.lift, onGround: h.onGround, jumps: h.jumps, box: h.box() },
         drone: { x: h.drone.x, y: h.drone.y },
         rams: game.rams.active(), bolts: game.rams.bolts(), droneShots: game.powerups.droneShots || 0, thrown: game.rams.thrown, cooldown: game.rams.cooldown,
         powerups: [...game.powerups.active.values()].map(a => ({ ...a })), pickups: game.powerups.pickups(),

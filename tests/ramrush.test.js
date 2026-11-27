@@ -2915,3 +2915,25 @@ describe('RAM RUSH: coins (6b), and PSU Surge (4b)', () => {
         assert.equal(s.hero.onGround, true);
     }));
 });
+
+describe('RAM RUSH: one style for the hero in the air (noticed 2026-11-27)', () => {
+    it('jumping, boosting, falling and landing are drawn with the new run art (lowered by its own lift, so the feet are his); only the slide keeps its old frame', () => withPage(DESK, async (page) => {
+        await openSettled(page);
+        await startRec(page);
+        await page.keyboard.down('ArrowUp'); await page.waitForTimeout(300); await page.keyboard.up('ArrowUp');
+        await page.keyboard.press('ArrowUp');
+        await page.waitForTimeout(1300);
+        await page.keyboard.press('ArrowDown');
+        await page.waitForTimeout(300);
+        const rec = await stopRec(page);
+        const frames = await page.evaluate(async () => (await (await fetch('/game/assets/sprites.json')).json()));
+        const by = (f) => [...new Set(rec.filter(f).map(s => s.hero.art))].sort();
+        assert.deepEqual(by(s => s.hero.frame === 'jump' && s.hero.vy < 0), ['run3'], 'going up');
+        assert.deepEqual(by(s => s.hero.frame === 'jump' && s.hero.vy > 0), ['run4'], 'coming down');
+        assert.deepEqual(by(s => s.hero.frame === 'boost'), ['run4']);
+        assert.deepEqual(by(s => s.hero.frame === 'land'), ['run1']);
+        assert.deepEqual(by(s => s.hero.frame === 'slide'), ['slide']);
+        for (const s of rec.filter(s => !s.hero.onGround)) assert.ok(Math.abs(s.hero.lift - frames[s.hero.art].feet * 0.66) < 0.01 && s.hero.lift > 0, JSON.stringify(s.hero));
+        assert.ok(rec.filter(s => s.hero.onGround).every(s => s.hero.lift === 0), 'on the road: as drawn');
+    }));
+});
