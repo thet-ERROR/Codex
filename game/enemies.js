@@ -117,7 +117,7 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
         nextAtM: SPAWNS.firstM,
         bossAtM: level().bossEveryM,
         parries: 0,
-        killed: 0, score: 0, xp: 0,
+        killed: 0, score: 0, xp: 0, strikes: 0, stomps: 0,
         natural: true,                 // the tests can turn the spawner off
         noLasers: false                // a slide obstacle on the road (obstacles.js): no laser comes meanwhile
     };
@@ -146,7 +146,7 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
         if (!def || !s) return false;
         // (the level: tougher, and on the harder ones every enemy that can attack does)
         const L = level();
-        Object.assign(s, { on: true, id, def, x, y: GROUND, hp: Math.ceil(def.hp * L.enemyHp), maxHp: Math.ceil(def.hp * L.enemyHp), t: 0, flash: 0, dying: 0, hitHero: false,
+        Object.assign(s, { on: true, bowling: false, id, def, x, y: GROUND, hp: Math.ceil(def.hp * L.enemyHp), maxHp: Math.ceil(def.hp * L.enemyHp), t: 0, flash: 0, dying: 0, hitHero: false,
             state: PATROL, st: 0, attacks: attacks === undefined ? rng() < (L.attackAll && chanceOf(def) > 0 ? 1 : chanceOf(def)) : !!attacks,
             h: def.fly || 0, vx: 0, hop: 0, hops: 0, spin: 0, clink: 0, dust: 0, ax: -1, ay: 0, zapped: false, placed: false, cool: ATTACKS.beam.first, lane: '' });
         s.descend = above && def.fly ? true : false;
@@ -208,6 +208,7 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
                 continue;
             }
             s.flash = Math.max(0, s.flash - dt);
+            if (s.bowling) { bowl(s, dt, scroll, rams); continue; }
             if (s.descend) {
                 // dropping in: it holds its place on the screen and comes down to its height; no attack yet
                 s.h = Math.max(s.def.fly, s.h - s.def.descend * dt);
@@ -227,26 +228,33 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
                 if (at) { s.clink = CLINK_T; s.clinkX = at.x; s.clinkY = at.y; sound('ram_ricochet'); }
             }
             const dmg = rams && open ? rams.hit(box) : 0;
+            // the Orange Bot's ball, hit while it rolls low: back it goes, a bowling ball (it counts as beaten)
+            if (dmg && s.def.attack === 'roll' && s.state === ATTACK) {
+                s.bowling = true; s.h = 0; s.y = GROUND;
+                director.release(s);
+                credit(s, box);
+                sound('enemy_hit');
+                continue;
+            }
             if (dmg) {
                 s.hp -= dmg * (s.state === STUNNED ? PARRY.stunMult : 1);   // dazed by a parry: it takes double
                 s.flash = HIT_FLASH;
-                if (s.hp <= 0) {
-                    s.dying = DIE_T;
-                    director.release(s);
-                    spikes.cancel(s);
-                    e.killed++; e.score += s.def.score; e.xp += s.def.xp;
-                    if (onXp) onXp(box.x + box.w / 2, box.y, s.def.xp);
-                    sound('enemy_pop');
-                    if (powerups && rng() < DROP_TOTAL * level().drops) powerups.spawn(dropOf(), s.x, GROUND - 70);
-                    continue;
-                }
+                if (s.hp <= 0) { kill(s, box, powerups); continue; }
                 sound('enemy_hit');
                 hurt(s, link);                         // e.g. a charge stopped short
             }
-            // touching the hero: one hit per enemy (it goes on through him)
+            // touching the hero: one hit per enemy (it goes on through him). Falling onto an Orange Bot curled
+            // up or as a ball, his feet at its top: it is crushed and he bounces
             if (hero && !s.hitHero) {
                 const h = hero.box;
                 if (h.x < box.x + box.w && h.x + h.w > box.x && h.y < box.y + box.h && h.y + h.h > box.y) {
+                    const curled = s.def.attack === 'roll' && s.state !== PATROL;
+                    if (curled && hero.falling && h.y + h.h <= box.y + ATTACKS.roll.stomp.band) {
+                        kill(s, box, powerups);
+                        if (hero.bounce) hero.bounce(ATTACKS.roll.stomp.bounce);
+                        e.stomps++;
+                        continue;
+                    }
                     if (hero.hit(damageOf(s))) s.hitHero = true;
                 }
             }
@@ -254,6 +262,45 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
         }
         if (pool.some(s => s.on && s.def.boss && s.dying <= 0)) e.nextAtM = Math.max(e.nextAtM, distM + SPAWNS.gapM[0]);
     };
+
+    // Beaten: the score, the XP (and its "+XP"), the pop; maybe a power-up dropped
+    function credit(s, box) {
+        e.killed++; e.score += s.def.score; e.xp += s.def.xp;
+        if (onXp) onXp(box.x + box.w / 2, box.y, s.def.xp);
+    }
+    function kill(s, box, powerups) {
+        s.dying = DIE_T; s.bowling = false;
+        director.release(s);
+        spikes.cancel(s);
+        credit(s, box);
+        sound('enemy_pop');
+        if (powerups && rng() < DROP_TOTAL * level().drops) powerups.spawn(dropOf(), s.x, GROUND - 70);
+    }
+    // The bowling ball: it rolls back to the right along the road, spinning, through every enemy in its way
+    // (the boss takes a hard knock and stops it); off the right edge it is gone. It never hurts the hero.
+    function bowl(s, dt, scroll, rams) {
+        const B = ATTACKS.roll.bowl;
+        s.x += B.speed * dt;                           // on the screen: back to the right, fast
+        s.spin += ATTACKS.roll.spin * 1.5 * dt;
+        s.h = 0; s.y = GROUND;
+        const b = e.box(s);
+        for (const o of pool) {
+            if (o === s || !o.on || o.dying > 0 || o.bowling) continue;
+            const ob = e.box(o);
+            if (b.x < ob.x + ob.w && b.x + b.w > ob.x && b.y < ob.y + ob.h && b.y + b.h > ob.y) {
+                if (o.def.boss) {
+                    o.hp -= B.bossDamage; o.flash = HIT_FLASH;
+                    if (o.hp <= 0) kill(o, ob, null); else sound('enemy_hit');
+                    s.dying = DIE_T; s.bowling = false;            // the ball bursts on the boss
+                    sound('enemy_pop');
+                    return;
+                }
+                kill(o, ob, null);
+                e.strikes++;
+            }
+        }
+        if (s.x > W + 120) free(s);
+    }
 
     // A parry: 'perfect' if an attack lands within the window (it is stunned, flashes, bonus XP), else 'miss'
     e.parry = () => {
@@ -274,7 +321,7 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
     e.targets = () => pool.filter(s => s.on && s.dying <= 0 && vulnerable(s)).map(s => { const b = e.box(s); return { x: b.x + b.w / 2, y: b.y + b.h / 2 }; });
     e.list = () => pool.filter(s => s.on).map(s => ({ id: s.id, x: s.x, y: s.y, hp: s.hp, flash: s.flash, dying: s.dying,
         box: e.box(s), state: s.state, attacks: s.attacks, h: s.h, hop: s.hop, hops: s.hops, vulnerable: vulnerable(s),
-        clink: s.clink, st: s.st, ax: s.ax, ay: s.ay, lane: s.lane, descend: !!s.descend }));
+        clink: s.clink, st: s.st, ax: s.ax, ay: s.ay, lane: s.lane, descend: !!s.descend, bowling: !!s.bowling }));
     // For the obstacles (obstacles.js): a laser about (a Spy Drone or the boss, not dying); an enemy just in
     // at the right edge; and hold(m): the next enemy comes no sooner than at m metres
     e.lasersAbout = () => pool.some(s => s.on && s.dying <= 0 && (s.def.attack === 'laser' || s.def.attack === 'beam'));

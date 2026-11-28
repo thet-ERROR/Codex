@@ -193,7 +193,13 @@ export const ATTACKS = {
         vulnerableBelow: 24,          // px off the road: only then can a RAM hurt it
         recover: 0.6,                 // s it lies curled after the last bounce, open to RAMs
         spin: 9,                      // rad/s while rolling
-        damage: 1
+        damage: 1,
+        // (asked 2026-11-27, more to do with it) a RAM on the ball while it rolls low sends it back the other
+        // way, a bowling ball: it takes out every enemy it meets (the boss takes bossDamage and stops it) and
+        // never hurts the hero. And falling onto the bot from above while it is curled or a ball crushes it:
+        // his feet within `band` px of its top; he bounces up (bounce px/s) with his double jump back.
+        bowl: { speed: 760, bossDamage: 3 },
+        stomp: { band: 30, bounce: 760 }
     },
     // Blue Runner: stops and crouches, its visor turns red and speed lines gather, then it charges at
     // three times its speed. Jump over it, or a RAM stops the charge (and it staggers, open).

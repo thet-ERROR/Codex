@@ -2341,7 +2341,8 @@ describe('RAM RUSH: obstacles on the road (6, 6c)', () => {
         assert.deepEqual([s.hp, s.obstacleHits], [2, 1]);
         await page.waitForTimeout(1300);                       // his safe time over
         await spawnObstacle(page, 'barrier', 900);
-        await pressWhenNear(page, 'ArrowUp', 20, 400);
+        // (a jump clears it if it starts with the barrier 16 to 42 px ahead: the middle, so a late frame still makes it)
+        await pressWhenNear(page, 'ArrowUp', 30, 400);
         await passed(page);
         s = await gameState(page);
         assert.deepEqual([s.hp, s.obstacleHits], [2, 1], 'jumped clean over it');
@@ -3007,4 +3008,70 @@ describe('RAM RUSH: Spy Drones from above (asked 2026-11-27)', () => {
         }
         assert.equal((await gameState(page)).killed, 1);
     }));
+});
+
+describe('RAM RUSH: the Orange Bot, more to do with it (asked 2026-11-27)', () => {
+    // An Orange Bot that attacks at x 640 (the hero at 230) and a second, calm one behind it at x 900
+    const bowlRun = (page, hitIt) => page.evaluate(async (hitIt) => {
+        const { createEnemies } = await import('/game/enemies.js');
+        const frames = await (await fetch('/game/assets/enemies.json')).json();
+        const e = createEnemies(null, frames, { rng: () => 0 });
+        e.natural = false;
+        e.spawn('orangeBot', 700, true);
+        e.spawn('orangeBot', 980, false);
+        let hurt = 0, knocked = false;
+        const hero = { box: { x: 204, y: 342, w: 52, h: 118 }, hit: () => { hurt++; return true; } };
+        const log = [];
+        for (let k = 0; k < 400; k++) {
+            const a = e.list().find(s => s.attacks !== false && s.x < 960) || e.list()[0];
+            // a RAM, once, on the ball while it rolls low
+            let rams = null;
+            if (hitIt && !knocked && a && a.state === 'attack' && a.h < 20 && a.x < 600) {
+                const ab = a.box;
+                rams = { hit: (b) => (Math.abs(b.x - ab.x) < 40 && Math.abs(b.y - ab.y) < 40 ? 1 : 0), deflect: () => null };
+                knocked = true;
+            }
+            e.update(1 / 60, 5, 0, hero, rams, null);
+            log.push(e.list().map(s => ({ x: Math.round(s.x), state: s.state, bowling: s.bowling, dying: s.dying > 0 })));
+        }
+        return { log, hurt, killed: e.killed, strikes: e.strikes, knocked };
+    }, hitIt);
+
+    it('a RAM on the ball while it rolls low sends it back: it rolls right through the bot behind it (both beaten), and never hurts the hero', () => withPage(DESK, async (page) => {
+        await openMenu(page);
+        const r = await bowlRun(page, true);
+        assert.equal(r.knocked, true, 'it was hit as it rolled');
+        const k = r.log.findIndex(f => f.some(s => s.bowling));
+        assert.ok(k > 0, 'bowling');
+        const b0 = r.log[k].find(s => s.bowling).x, later = r.log[k + 10].find(s => s.bowling);
+        assert.ok(later && later.x > b0 + 60, 'it rolls to the right');
+        assert.deepEqual([r.killed, r.strikes, r.hurt], [2, 1, 0], 'both beaten, the hero untouched');
+    }));
+
+    it('falling onto it while curled up crushes it, and he bounces up with his double jump back; landing on a walking one still hurts', () => withPage(DESK, async (page) => {
+        await openMenu(page);
+        const out = await page.evaluate(async () => {
+            const { createEnemies } = await import('/game/enemies.js');
+            const frames = await (await fetch('/game/assets/enemies.json')).json();
+            const run = (attack, falling) => {
+                const e = createEnemies(null, frames, { rng: () => 0 });
+                e.natural = false;
+                e.spawn('orangeBot', 760, attack);
+                const far = { box: { x: 204, y: 342, w: 52, h: 118 }, hit: () => false };
+                for (let k = 0; k < 6; k++) e.update(1 / 60, 0, 0, far, null, null);     // it curls up (in range)
+                const b = e.list()[0].box;
+                let hurt = 0, bounce = 0;
+                const hero = { box: { x: b.x + 4, y: b.y + 12 - 118, w: 52, h: 118 }, falling, hit: () => { hurt++; return true; }, bounce: (v) => { bounce = v; } };
+                e.update(1 / 60, 0, 0, hero, null, null);
+                return { state: e.list()[0].state, dying: e.list()[0].dying > 0, hurt, bounce, stomps: e.stomps };
+            };
+            return { curled: run(true, true), rising: run(true, false), walking: run(false, true) };
+        });
+        assert.equal(out.curled.state, 'telegraph', 'it was curled up');
+        assert.deepEqual([out.curled.dying, out.curled.hurt, out.curled.stomps], [true, 0, 1], 'crushed, no harm to him');
+        assert.ok(out.curled.bounce > 500, 'he bounces');
+        assert.deepEqual([out.rising.dying, out.rising.hurt], [false, 1], 'going up into it: it hurts');
+        assert.deepEqual([out.walking.dying, out.walking.hurt], [false, 1], 'a walking one: it hurts');
+    }));
+
 });

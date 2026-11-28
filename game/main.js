@@ -401,6 +401,7 @@ export async function open() {
         g.powerups.droneStep(wdt, g.hero.drone, g.enemies.targets(), g.rams);
         g.rams.update(wdt, g.enemies.targets());
         g.heroLink.box = g.hero.box();
+        g.heroLink.falling = !g.hero.onGround && g.hero.vy > 0;
         g.platforms.update(wdt, g.speed * wdt, g.distance / PX_PER_M, g.obstacles);
         // overclocked, the obstacles cannot touch him: they meet a link that takes no blow
         g.immune.box = g.heroLink.box;
@@ -582,7 +583,10 @@ export async function open() {
                 const hurt = g.hero.hit(d);
                 if (hurt) audio.play('hero_hurt');
                 return hurt;
-            } };
+            },
+            // an Orange Bot crushed underfoot: he bounces up, his double jump back
+            falling: false,
+            bounce: (v) => { const h = g.hero; h.vy = -v; h.onGround = false; h.jumps = 1; h.fastFall = false; audio.play('jump'); } };
             g.distance = 0; g.over = false; g.overT = 0;
             g.parryCool = 0; g.parryFx = 0; g.parryPerfect = false; g.stop = 0; g.flashT = 0;
             g.prog = createProgression(); g.xpShown = 0; g.levelT = 0;
@@ -629,7 +633,7 @@ export const state = () => {
         hp: h.hp, invuln: h.invuln, over: !!game.over,
         coins: game.coins.count, coinXp: game.coins.xp, coinList: game.coins.list(),
         platforms: game.platforms.list(), obstacles: game.obstacles.list(), cars: game.obstacles.cars(), obstacleHits: game.obstacles.hits, ceiling: h.ceiling,
-        enemies: game.enemies.list(), spikes: game.enemies.spikes(), killed: game.enemies.killed, score: game.enemies.score, xp: game.enemies.xp,
+        enemies: game.enemies.list(), spikes: game.enemies.spikes(), killed: game.enemies.killed, strikes: game.enemies.strikes, stomps: game.enemies.stomps, score: game.enemies.score, xp: game.enemies.xp,
         parryCool: game.parryCool, parries: game.enemies.parries,
         speed: game.speed || 0,
         level: game.prog.level, xpTotal: game.prog.total, xpInto: game.prog.into, xpNeed: game.prog.need, tier: game.prog.tier().name,
