@@ -29,11 +29,10 @@ const HERO_SCALE = 0.66;              // the sheet is drawn at 200px for run1; i
 const DRONE_SCALE = 0.62;
 const STEP = 0.07;                    // seconds per run frame
 const RUN = ['run0', 'run1', 'run2', 'run3', 'run4', 'run5', 'run6', 'run7'];
-// What each move is drawn with. The run is the new art; the old renders of the jump, the boost and the landing
-// are in another style (it showed in every jump), so until new frames come those borrow the run's: its
-// stride in the air (run3 going up, run4 coming down), the boost with flames drawn in code. The slide has no
-// like pose in the run: it keeps its old frame for now (plan: «Καρέ ήρωα σε άλλο στιλ»).
-const ART = { jump: 'run3', fall: 'run4', boost: 'run4', land: 'run1', slide: 'slide' };
+// What each move is drawn with: all in the run's style (frames sent 2026-11-27): going up, coming down, the
+// boost (its flames are in the art), the landing; the slide goes in (slideIn) and then low (slide).
+const ART = { jump: 'jump', fall: 'fall', boost: 'boost', land: 'land', slide: 'slide' };
+const SLIDE_IN = 0.1;                 // s of the slide drawn going in
 const DRONE_OFFSET = { x: -78, y: -150 };   // where the drone wants to be, from the hero's feet
 const DRONE_EASE = 5;                 // how fast it catches up (per second)
 
@@ -154,24 +153,6 @@ export function createHero(sheet, frames, { reducedMotion = false } = {}) {
     // Where a thrown RAM leaves from: his front hand, lower while sliding
     h.hand = () => h.slideT > 0 && h.onGround ? { x: h.x + 48, y: h.y - 40 } : { x: h.x + 34, y: h.y - 80 };
 
-    // The double jump's boost: two flames under his feet, flickering (steady with reduced motion)
-    function drawFlames(ctx) {
-        const k = h.boostT / BOOST_T, flick = reducedMotion ? 1 : 0.8 + 0.2 * Math.sin(h.t * 70);
-        ctx.save();
-        for (const dx of [-28, 2]) {                    // under his two shoes in the stride frame
-            const x = h.x + dx, y = h.y - 6, len = (30 + 12 * k) * flick;
-            const g = ctx.createLinearGradient(x, y, x, y + len);
-            g.addColorStop(0, `rgba(254, 240, 138, ${k})`);
-            g.addColorStop(0.35, `rgba(249, 115, 22, ${k})`);
-            g.addColorStop(1, 'rgba(220, 38, 38, 0)');
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.moveTo(x - 9, y); ctx.quadraticCurveTo(x, y + len * 1.15, x + 9, y); ctx.closePath();
-            ctx.fill();
-        }
-        ctx.restore();
-    }
-
     function drawFrame(ctx, name, x, y, scale) {
         const f = frames[name];
         ctx.drawImage(sheet, f.x, f.y, f.w, f.h, x - f.ax * scale, y - f.ay * scale, f.w * scale, f.h * scale);
@@ -193,11 +174,11 @@ export function createHero(sheet, frames, { reducedMotion = false } = {}) {
         if (h.invuln > 0) ctx.globalAlpha = reducedMotion ? 0.55 : (Math.floor(h.invuln * 12) % 2 ? 0.3 : 1);
         // in the air a run frame is lowered by its own lift (its feet sit above its canvas bottom), so the feet
         // drawn are where his feet are
-        const art = ART[h.frame === 'jump' && h.vy > 0 ? 'fall' : h.frame] || h.frame;
+        const move = h.frame === 'jump' && h.vy > 0 ? 'fall' : h.frame === 'slide' && h.slideT > SLIDE_T - SLIDE_IN ? 'slideIn' : h.frame;
+        const art = ART[move] || move;
         const lift = h.onGround ? 0 : (frames[art].feet || 0) * HERO_SCALE;
         h.art = art; h.lift = lift;                      // (for the tests)
         drawFrame(ctx, art, h.x, h.y - h.bob + lift, HERO_SCALE);
-        if (h.frame === 'boost') drawFlames(ctx);
         ctx.restore();
         drawFrame(ctx, 'drone', h.drone.x, h.drone.y, DRONE_SCALE);
     };

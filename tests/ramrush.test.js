@@ -717,14 +717,19 @@ describe('RAM RUSH: power-ups, XMP first', () => {
         assert.equal(s.taken, 1);
         assert.equal(s.powerups[0].id, 'xmp');
         assert.equal(s.pickups.length, 0, 'taken off the road');
-        await page.keyboard.press('KeyJ');
-        await page.waitForTimeout(40);
-        s = await gameState(page);
+        // read on the first frame the RAM is out (a fixed wait read it later and later under load)
+        s = await page.evaluate(async () => {
+            const m = await import('/game/main.js');
+            window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyJ', bubbles: true }));
+            window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyJ', bubbles: true }));
+            for (let k = 0; k < 200 && !m.state().rams.length; k++) await new Promise(r => requestAnimationFrame(r));
+            return m.state();
+        });
         const r = s.rams[0];
         assert.ok(Math.abs(r.vx - 1440) < 1, `speed ${r.vx}`);
         assert.equal(r.damage, 1.5);
         assert.equal(r.hot, true);
-        assert.ok(s.cooldown <= 0.24 && s.cooldown > 0.15, `cooldown ${s.cooldown}`);
+        assert.ok(s.cooldown <= 0.24 && s.cooldown > 0.18, `cooldown ${s.cooldown} (0.4 × 0.6, one frame in)`);
     }));
 
     it('a RAM that hits a pickup takes it too', () => withPage(DESK, async (page) => {
@@ -1036,7 +1041,7 @@ describe('RAM RUSH: the Blue Runner and its Charge (5b)', () => {
         assert.ok(log[stopped][0].x > 300, `stopped well before the hero: ${log[stopped][0].x}`);
     }));
 
-    it('it comes from 500 m on: before that only Orange Bots, from 500 to 1000 m both', () => withPage(DESK, async (page) => {
+    it('it comes from 500 m on: before that only Orange Bots, from 500 to 1000 m it (and the drones) too', () => withPage(DESK, async (page) => {
         await openGame(page);
         const out = await page.evaluate(async () => {
             const { createEnemies } = await import('/game/enemies.js');
@@ -1053,7 +1058,7 @@ describe('RAM RUSH: the Blue Runner and its Charge (5b)', () => {
         });
         assert.ok(out.filter(([m]) => m < 500).every(([, id]) => id === 'orangeBot'), 'only Orange Bots first');
         const later = new Set(out.filter(([m]) => m >= 500 && m < 1000).map(([, id]) => id));
-        assert.deepEqual([...later].sort(), ['blueRunner', 'orangeBot']);
+        assert.deepEqual([...later].sort(), ['blueRunner', 'orangeBot', 'spyDrone']);
     }));
 
     it('in the game: standing still costs a heart; jumped over in time, it does no harm', () => withPage(DESK, async (page) => {
@@ -1140,7 +1145,7 @@ describe('RAM RUSH: the Spy Drone and its Laser (5b)', () => {
         assert.equal(hits, 0);
     }));
 
-    it('from 1000 m on: before that no drones, after it they come too', () => withPage(DESK, async (page) => {
+    it('from 500 m on (asked: sooner, was 1000): before that no drones, after it they come too', () => withPage(DESK, async (page) => {
         await openGame(page);
         const out = await page.evaluate(async () => {
             const { createEnemies } = await import('/game/enemies.js');
@@ -1155,8 +1160,8 @@ describe('RAM RUSH: the Spy Drone and its Laser (5b)', () => {
             for (; m < 3000; m++) e.update(0.016, 2000, m, null, null, null);
             return seen;
         });
-        assert.ok(out.filter(([m]) => m < 1000).every(([, id]) => id !== 'spyDrone'));
-        assert.ok(out.some(([m, id]) => m >= 1000 && id === 'spyDrone'));
+        assert.ok(out.filter(([m]) => m < 500).every(([, id]) => id !== 'spyDrone'));
+        assert.ok(out.some(([m, id]) => m >= 500 && m < 1000 && id === 'spyDrone'));
     }));
 
     it('in the game: standing still under it costs a heart', () => withPage(DESK, async (page) => {
@@ -2917,7 +2922,7 @@ describe('RAM RUSH: coins (6b), and PSU Surge (4b)', () => {
 });
 
 describe('RAM RUSH: one style for the hero in the air (noticed 2026-11-27)', () => {
-    it('jumping, boosting, falling and landing are drawn with the new run art (lowered by its own lift, so the feet are his); only the slide keeps its old frame', () => withPage(DESK, async (page) => {
+    it('jumping, boosting, falling, landing and the slide are drawn in the run\'s style (their own frames, feet where his feet are)', () => withPage(DESK, async (page) => {
         await openSettled(page);
         await startRec(page);
         await page.keyboard.down('ArrowUp'); await page.waitForTimeout(300); await page.keyboard.up('ArrowUp');
@@ -2928,12 +2933,78 @@ describe('RAM RUSH: one style for the hero in the air (noticed 2026-11-27)', () 
         const rec = await stopRec(page);
         const frames = await page.evaluate(async () => (await (await fetch('/game/assets/sprites.json')).json()));
         const by = (f) => [...new Set(rec.filter(f).map(s => s.hero.art))].sort();
-        assert.deepEqual(by(s => s.hero.frame === 'jump' && s.hero.vy < 0), ['run3'], 'going up');
-        assert.deepEqual(by(s => s.hero.frame === 'jump' && s.hero.vy > 0), ['run4'], 'coming down');
-        assert.deepEqual(by(s => s.hero.frame === 'boost'), ['run4']);
-        assert.deepEqual(by(s => s.hero.frame === 'land'), ['run1']);
-        assert.deepEqual(by(s => s.hero.frame === 'slide'), ['slide']);
-        for (const s of rec.filter(s => !s.hero.onGround)) assert.ok(Math.abs(s.hero.lift - frames[s.hero.art].feet * 0.66) < 0.01 && s.hero.lift > 0, JSON.stringify(s.hero));
+        assert.deepEqual(by(s => s.hero.frame === 'jump' && s.hero.vy < 0), ['jump'], 'going up');
+        assert.deepEqual(by(s => s.hero.frame === 'jump' && s.hero.vy > 0), ['fall'], 'coming down');
+        assert.deepEqual(by(s => s.hero.frame === 'boost'), ['boost']);
+        assert.deepEqual(by(s => s.hero.frame === 'land'), ['land']);
+        assert.deepEqual(by(s => s.hero.frame === 'slide'), ['slide', 'slideIn']);
+        for (const s of rec.filter(s => !s.hero.onGround)) assert.ok(Math.abs(s.hero.lift - frames[s.hero.art].feet * 0.66) < 0.01, JSON.stringify(s.hero));
         assert.ok(rec.filter(s => s.hero.onGround).every(s => s.hero.lift === 0), 'on the road: as drawn');
+    }));
+});
+
+describe('RAM RUSH: Spy Drones from above (asked 2026-11-27)', () => {
+    it('one drops in from the top: off the screen at first, it comes down where it is on the screen, and only once at its height does it warn (still 0.7 s)', () => withPage(DESK, async (page) => {
+        await openMenu(page);
+        const out = await page.evaluate(async () => {
+            const { createEnemies } = await import('/game/enemies.js');
+            const frames = await (await fetch('/game/assets/enemies.json')).json();
+            const e = createEnemies(null, frames);
+            e.natural = false;
+            e.spawn('spyDrone', 700, true, true);
+            const hero = { box: { x: 204, y: 342, w: 52, h: 118 }, hit: () => true };
+            const log = [];
+            for (let k = 0; k < 200; k++) { e.update(1 / 60, 5, 0, hero, null, null); const d = e.list()[0]; if (d) log.push({ x: d.x, y: d.y, h: d.h, state: d.state, descend: d.descend }); }
+            return log;
+        });
+        assert.ok(out[0].y < 0, `starts over the top: y ${out[0].y}`);
+        const down = out.findIndex(l => !l.descend);
+        assert.ok(down > 10, 'it takes a visible while to come down');
+        assert.ok(out.slice(0, down).every(l => l.state === 'patrol' && Math.abs(l.x - 700) < 0.5), 'holding its place, no warning yet');
+        assert.ok(out.slice(0, down).every((l, i, a) => i === 0 || l.h < a[i - 1].h), 'coming down all the way');
+        const warn = out.filter(l => l.state === 'telegraph').length / 60;
+        assert.ok(out.findIndex(l => l.state === 'telegraph') >= down, 'the warning only after');
+        assert.ok(Math.abs(warn - 0.7) < 0.04, `the warning lasts ${warn.toFixed(2)} s`);
+    }));
+
+    it('by themselves, about half drop in from above, ahead of the hero; the rest come from the right', () => withPage(DESK, async (page) => {
+        await openMenu(page);
+        const out = await page.evaluate(async () => {
+            const { createEnemies } = await import('/game/enemies.js');
+            const frames = await (await fetch('/game/assets/enemies.json')).json();
+            let seed = 13; const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+            const e = createEnemies(null, frames, { rng });
+            e.bossAtM = Infinity;
+            const hero = { box: { x: 204, y: 342, w: 52, h: 118 }, hit: () => false };
+            const drones = [];
+            const spawn = e.spawn;
+            e.spawn = (id, x, a, above) => { if (id === 'spyDrone') drones.push({ x, above }); return spawn(id, x, a, above); };
+            for (let m = 500; m < 4000; m++) { e.update(0.016, 2000, m, hero, null, null); for (const s of e.list()) if (s.x < 900 && !s.descend) e.list(); }
+            return drones;
+        });
+        const above = out.filter(d => d.above);
+        assert.ok(out.length > 10, `${out.length} drones`);
+        assert.ok(above.length > out.length * 0.25 && above.length < out.length * 0.75, `${above.length} of ${out.length} from above`);
+        assert.ok(above.every(d => d.x >= 230 + 420 && d.x <= 230 + 540), 'ahead of him, on the screen');
+        assert.ok(out.filter(d => !d.above).every(d => d.x > 960), 'the rest from the right');
+    }));
+
+    it('in the game: one dropping in can be shot down on its way', () => withPage(DESK, async (page) => {
+        await openSettled(page);
+        await page.evaluate(async () => (await import('/game/main.js')).testSpawnEnemy('spyDrone', 640, { attack: true, above: true }));
+        await waitState(page, (s) => s.enemies[0] && s.enemies[0].y > 0, 3000);
+        // a click where it will be (it keeps coming down while the RAM flies), again until one lands
+        for (let k = 0; k < 6 && (await gameState(page)).killed === 0; k++) {
+            const at = await page.evaluate(async () => {
+                const s = (await import('/game/main.js')).state(), d = s.enemies[0];
+                const r = document.querySelector('.rr-canvas').getBoundingClientRect(), u = r.width / 960;
+                if (!d) return null;
+                const y = d.descend ? d.box.y + d.box.h / 2 + 140 : d.box.y + d.box.h / 2;
+                return [r.left + (d.box.x + d.box.w / 2) * u, r.top + Math.min(y, 300) * u];
+            });
+            if (at) await page.mouse.click(at[0], at[1]);
+            await page.waitForTimeout(350);
+        }
+        assert.equal((await gameState(page)).killed, 1);
     }));
 });

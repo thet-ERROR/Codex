@@ -138,8 +138,9 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
         else if (s.state === ATTACK && k === 'charge') sound('enemy_dash');
     };
 
-    // attacks: whether this one will attack at all (left out, the chance in config.js decides)
-    e.spawn = (id, x, attacks) => {
+    // attacks: whether this one will attack at all (left out, the chance in config.js decides); above: it
+    // drops in from the top of the screen (a Spy Drone), off the screen at first
+    e.spawn = (id, x, attacks, above = false) => {
         const def = ENEMIES[id];
         const s = pool.find(q => !q.on);
         if (!def || !s) return false;
@@ -148,6 +149,8 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
         Object.assign(s, { on: true, id, def, x, y: GROUND, hp: Math.ceil(def.hp * L.enemyHp), maxHp: Math.ceil(def.hp * L.enemyHp), t: 0, flash: 0, dying: 0, hitHero: false,
             state: PATROL, st: 0, attacks: attacks === undefined ? rng() < (L.attackAll && chanceOf(def) > 0 ? 1 : chanceOf(def)) : !!attacks,
             h: def.fly || 0, vx: 0, hop: 0, hops: 0, spin: 0, clink: 0, dust: 0, ax: -1, ay: 0, zapped: false, placed: false, cool: ATTACKS.beam.first, lane: '' });
+        s.descend = above && def.fly ? true : false;
+        if (s.descend) s.h = GROUND + 80;              // its bottom 80 px over the top edge
         s.y = GROUND - s.h;
         return true;
     };
@@ -188,7 +191,10 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
             const zone = SPAWNS.zones[Math.min(SPAWNS.zones.length - 1, Math.floor(distM / SPAWNS.zoneM))];
             let id = zone[Math.floor(rng() * zone.length)];
             if (id === 'spyDrone' && e.noLasers) id = 'orangeBot';
-            if (e.spawn(id, W + 60)) e.nextAtM = distM + gap(distM);
+            // a Spy Drone may drop in from above, ahead of the hero (where it can be seen coming)
+            const def = ENEMIES[id], above = def.fromAbove && link.heroX !== null && rng() < def.fromAbove;
+            const x = above ? link.heroX + def.aboveAhead[0] + rng() * (def.aboveAhead[1] - def.aboveAhead[0]) : W + 60;
+            if (e.spawn(id, x, undefined, above)) e.nextAtM = distM + gap(distM);
         }
         for (const s of pool) {
             if (!s.on) continue;
@@ -202,9 +208,15 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
                 continue;
             }
             s.flash = Math.max(0, s.flash - dt);
-            const was = s.state;
-            if (step(s, link)) { s.dust = DUST_T; s.dustX = s.x; sound('ball_bounce'); }
-            if (s.state !== was) cue(s);
+            if (s.descend) {
+                // dropping in: it holds its place on the screen and comes down to its height; no attack yet
+                s.h = Math.max(s.def.fly, s.h - s.def.descend * dt);
+                if (s.h <= s.def.fly) s.descend = false;
+            } else {
+                const was = s.state;
+                if (step(s, link)) { s.dust = DUST_T; s.dustX = s.x; sound('ball_bounce'); }
+                if (s.state !== was) cue(s);
+            }
             s.y = GROUND - s.h;
             const box = e.box(s);
             // a RAM: hurt, flash, and at 0 hp the pop, the score, maybe a drop. The ball in the air is
@@ -262,7 +274,7 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
     e.targets = () => pool.filter(s => s.on && s.dying <= 0 && vulnerable(s)).map(s => { const b = e.box(s); return { x: b.x + b.w / 2, y: b.y + b.h / 2 }; });
     e.list = () => pool.filter(s => s.on).map(s => ({ id: s.id, x: s.x, y: s.y, hp: s.hp, flash: s.flash, dying: s.dying,
         box: e.box(s), state: s.state, attacks: s.attacks, h: s.h, hop: s.hop, hops: s.hops, vulnerable: vulnerable(s),
-        clink: s.clink, st: s.st, ax: s.ax, ay: s.ay, lane: s.lane }));
+        clink: s.clink, st: s.st, ax: s.ax, ay: s.ay, lane: s.lane, descend: !!s.descend }));
     // For the obstacles (obstacles.js): a laser about (a Spy Drone or the boss, not dying); an enemy just in
     // at the right edge; and hold(m): the next enemy comes no sooner than at m metres
     e.lasersAbout = () => pool.some(s => s.on && s.dying <= 0 && (s.def.attack === 'laser' || s.def.attack === 'beam'));

@@ -142,7 +142,11 @@ export const ENEMIES = {
         fly: 150,                     // px above the road it flies (its bottom): over the hero's head
         anims: { walk: 'spyDrone.fly' },
         attack: 'laser',
-        eye: [0.36, 0.55]             // its red eye (share of the frame): where the laser leaves from
+        eye: [0.36, 0.55],            // its red eye (share of the frame): where the laser leaves from
+        // (asked 2026-11-27) some drop in from the top of the screen instead of the right: aboveAhead px ahead of
+        // the hero, falling at `descend` px/s and holding their place on the screen; only once down at their
+        // height may they warn (the warning is the same 0.7 s)
+        fromAbove: 0.5, aboveAhead: [420, 540], descend: 360
     },
     fireCrawler: {
         hp: 2, speed: 60,             // slow, low, burning
@@ -297,8 +301,8 @@ export const SPAWNS = {
     firstM: 60,
     gapM: [25, 45],
     zoneM: 500,
-    // from 500 m one in three a Blue Runner; from 1000 m the Spy Drones too
-    zones: [['orangeBot'], ['orangeBot', 'orangeBot', 'blueRunner'], ['orangeBot', 'orangeBot', 'blueRunner', 'spyDrone'],
+    // from 500 m the Blue Runners and the Spy Drones too (asked 2026-11-27: the drones sooner, were 1000 m)
+    zones: [['orangeBot'], ['orangeBot', 'orangeBot', 'blueRunner', 'spyDrone'], ['orangeBot', 'orangeBot', 'blueRunner', 'spyDrone'],
         ['orangeBot', 'blueRunner', 'spyDrone', 'fireCrawler']],      // from 1500 m the Fire Crawlers
     pool: 6,
     boss: { firstM: 1000, everyM: 1000 },   // a Malware Core every 1000 m; while it stands, nothing else comes

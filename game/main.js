@@ -86,15 +86,16 @@ const CSS = `
 .rr-overlay:focus { outline: none; }
 [hidden].rr-menu, .rr-menu [hidden] { display: none !important; }
 /* The menu (plan §9): over the canvas exactly (main.js sets its box and --u = 1% of its width). The painted
-   buttons of the picture get real, invisible buttons on top: keys, a screen reader and a finger all work. */
+   buttons of the picture get real, invisible buttons on top: keys, a screen reader and a finger all work
+   (never under 44 px tall: on a phone they grow around the painted button's middle). */
 .rr-menu { position: absolute; font-family: system-ui, sans-serif; color: #f1f0f7; }
 .rr-main { position: absolute; inset: 0; }
 .rr-hit { position: absolute; background: transparent; border: 0; border-radius: calc(var(--u) * 1.2); color: transparent;
     cursor: pointer; padding: 0; font-size: 1px; }
 .rr-hit:hover, .rr-hit:focus-visible { outline: none; box-shadow: 0 0 0 3px #22d3ee, 0 0 calc(var(--u) * 2.5) #22d3ee; }
-.rr-start { left: 34.6%; top: 65.6%; width: 29.6%; height: 14.4%; }
-.rr-board { left: 23.6%; top: 81.6%; width: 25.6%; height: 12.4%; background: rgba(13, 12, 29, 0.62); cursor: default; }
-.rr-exit { left: 50.6%; top: 81.6%; width: 25.6%; height: 12.4%; }
+.rr-start { left: 33.2%; top: calc(68.6% - max(6.2%, 22px)); width: 33.6%; height: max(12.4%, 44px); }
+.rr-board { left: 29.4%; top: calc(84.1% - max(5.9%, 22px)); width: 20.4%; height: max(11.8%, 44px); background: rgba(13, 12, 29, 0.62); cursor: default; }
+.rr-exit { left: 51.8%; top: calc(84.1% - max(5.9%, 22px)); width: 18.6%; height: max(11.8%, 44px); }
 .rr-soon { position: absolute; right: 3%; top: -12%; transform: rotate(4deg); font: 800 max(10px, calc(var(--u) * 1.2))/1 system-ui, sans-serif;
     color: #0d0c1d; background: #f0abfc; padding: calc(var(--u) * 0.5) calc(var(--u) * 0.8); border-radius: calc(var(--u) * 0.6); letter-spacing: 1px; }
 .rr-vol { position: absolute; right: 2.5%; bottom: 3.5%; display: flex; align-items: center; gap: calc(var(--u) * 0.8);
@@ -641,7 +642,7 @@ export const state = () => {
 export const testSpawnPickup = (id, x, y) => !!(game && game.powerups && game.powerups.spawn(id, x, y));
 // … an enemy (the natural ones start at 60 m, ~6 s in) …
 // (calm, only walking, unless { attack: true })
-export const testSpawnEnemy = (id, x, opts = {}) => !!(game && game.enemies && game.enemies.spawn(id, x, !!opts.attack));
+export const testSpawnEnemy = (id, x, opts = {}) => !!(game && game.enemies && game.enemies.spawn(id, x, !!opts.attack, !!opts.above));
 // … and a quiet road: no enemies of their own, so a test about something else is not disturbed
 export const testQuiet = () => { if (game) { game.quiet = true; if (game.enemies) game.enemies.natural = false; if (game.obstacles) game.obstacles.natural = false; if (game.platforms) game.platforms.natural = false; if (game.coins) game.coins.natural = false; } };
 // … a row of coins: from x, n of them, h px over the road
