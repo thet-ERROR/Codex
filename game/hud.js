@@ -10,6 +10,7 @@
 // corner or centre, so its text is never under 14 px on the screen; with g.compact the secondary parts hide.
 // A desktop draws at scale 1, exactly as before.
 
+import { colourGlow, drawGlow } from './glow.js';
 import { COINS, LEVELS, levelId, HEARTS, XP_BAR, XP_FLOAT, BOSS_BAR, RAM_TIERS, PX_PER_M, PARRY, POWERUPS, POWERUP_ROW, PAUSE_BUTTON, SOUND_BUTTON } from './config.js';
 
 const W = 960, H = 540;
@@ -22,6 +23,13 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
     // The XP bar's own state: the level it shows (it may lag behind a level up while it fills to the end),
     // how full it is drawn, its flash, and its texts, made again only when a number changes
     const bar = { level: 1, shown: 0, flash: 0, key: '', lv: '', nums: '', tier: '' };
+
+    // A bar's fill: a pill w long (its ends as round as it is thick, never rounder than it is long). Drawn
+    // as it is, not clipped: a clip makes a mask every frame, which cost a slow phone the most of any HUD part.
+    function pill(x, y, w, h) {
+        if (w <= 0.5) return;
+        ctx.beginPath(); ctx.roundRect(x, y, w, h, Math.min(h / 2, w / 2)); ctx.fill();
+    }
 
     // Draws fn grown by k around (ax, ay): a corner or a centre of the screen stays put, the part grows
     // inward from it. At 1 (a desktop) it is drawn as it always was.
@@ -140,9 +148,8 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
             if (hp === 1 && k === 0) {
                 stroke = '#ff2d2d';
                 if (!reducedMotion) r = r0 * (1 + 0.1 * Math.sin(life.t * Math.PI * 2 * HEARTS.pulse));
-                ctx.save(); ctx.shadowColor = '#ff2d2d'; ctx.shadowBlur = 10;
+                drawGlow(ctx, colourGlow('#ff2d2d'), x, y, r * 2, 0.55);   // its red glow (copied, not a shadow)
                 heart(x, y, r, true, fill, stroke);
-                ctx.restore();
                 continue;
             }
             heart(x, y, r, k < hp, fill, stroke);
@@ -175,12 +182,9 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
         ctx.save();
         ctx.fillStyle = 'rgba(13, 12, 29, 0.75)';
         ctx.beginPath(); ctx.roundRect(B.x, B.y, B.w, B.h, B.h / 2); ctx.fill();
-        // the fill, clipped to the bar's round ends
-        ctx.save();
-        ctx.beginPath(); ctx.roundRect(B.x, B.y, B.w, B.h, B.h / 2); ctx.clip();
+        // the fill, round at both ends
         ctx.fillStyle = bar.flash > 0 ? `rgba(255, 240, 255, ${0.6 + 0.4 * bar.flash / B.flash})` : B.color;
-        ctx.fillRect(B.x, B.y, B.w * Math.max(0, Math.min(1, bar.shown)), B.h);
-        ctx.restore();
+        pill(B.x, B.y, B.w * Math.max(0, Math.min(1, bar.shown)), B.h);
         ctx.lineWidth = 1.5;
         ctx.strokeStyle = 'rgba(241, 240, 247, 0.35)';
         ctx.beginPath(); ctx.roundRect(B.x, B.y, B.w, B.h, B.h / 2); ctx.stroke();
@@ -291,6 +295,19 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
     const effects = {};
     for (const id of Object.keys(POWERUPS)) effects[id] = effect(id);
     h.effects = effects;
+    // Every power-up row's words, in their fonts, drawn once unseen when a run starts: the first time a
+    // browser lays out text in a font it has not used yet costs it a moment (a stall as a power-up was taken)
+    h.prewarm = () => {
+        ctx.save();
+        ctx.globalAlpha = 0.004;
+        for (const [font, words] of [['700 12px system-ui, sans-serif', Object.values(POWERUPS).map(d => d.name)],
+            ['600 10px system-ui, sans-serif', Object.values(effects)], ['800 15px ui-monospace, monospace', ['6000 MHz']],
+            ['900 17px system-ui, sans-serif', ['+10 XP']], ['900 40px system-ui, sans-serif', [txt().levelUp]]]) {
+            ctx.font = font;
+            for (const w of words) { ctx.strokeText(w, 0, 20); ctx.fillText(w, 0, 20); }
+        }
+        ctx.restore();
+    };
 
     // One row per power-up on (8c.5): its icon, its name, a bar of the time left, what it does. Taken (or
     // taken again): the icon pops and the name shines in its colour for a moment. The last seconds blink.
@@ -456,13 +473,10 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
         ctx.save();
         ctx.fillStyle = 'rgba(10, 6, 24, 0.8)';
         ctx.beginPath(); ctx.roundRect(x - 3, y - 3, B.w + 6, B.h + 6, (B.h + 6) / 2); ctx.fill();
-        ctx.save();
-        ctx.beginPath(); ctx.roundRect(x, y, B.w, B.h, B.h / 2); ctx.clip();
         ctx.fillStyle = B.trail;
-        ctx.fillRect(x, y, B.w * boss.trail, B.h);
+        pill(x, y, B.w * boss.trail, B.h);
         ctx.fillStyle = s.flash > 0 ? '#ffffff' : B.color;
-        ctx.fillRect(x, y, B.w * life, B.h);
-        ctx.restore();
+        pill(x, y, B.w * life, B.h);
         ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(241, 240, 247, 0.4)';
         ctx.beginPath(); ctx.roundRect(x, y, B.w, B.h, B.h / 2); ctx.stroke();
         ctx.font = '800 11px system-ui, sans-serif';

@@ -22,10 +22,11 @@ import { createObstacles } from './obstacles.js';
 import { createPlatforms } from './platforms.js';
 import { createCoins } from './coins.js';
 import { createProgression, saveRecords, readRecords } from './progression.js';
-import { PX_PER_M, POWERUPS, PARRY, PAUSE_BUTTON, SOUND_BUTTON, XP_BAR, HUD_SCALE, LEVELS, setLevel, levelId, difficulty } from './config.js';
+import { PACKED, PX_PER_M, POWERUPS, PARRY, PAUSE_BUTTON, SOUND_BUTTON, XP_BAR, HUD_SCALE, LEVELS, setLevel, levelId, difficulty } from './config.js';
 import { createInput } from './input.js';
 import { createHud } from './hud.js';
 import { createAudio } from './audio.js';
+import { warmAll } from './glow.js';
 
 const ASSETS = new URL('./assets/', import.meta.url);
 const W = 960, H = 540;                       // the game's own coordinates; the canvas is scaled to fit
@@ -143,11 +144,20 @@ const CSS = `
 
 let game = null;           // the one running game, or null
 
+// A sheet sent smaller (config PACKED) comes back to the size its frame map is in, once, on a canvas
+function unpack(img, k) {
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.width / k); c.height = Math.round(img.height / k);
+    const x = c.getContext('2d');
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(img, 0, 0, c.width, c.height);
+    return c;
+}
 function loadImage(name) {
     return new Promise((resolve, reject) => {
         const img = new Image();
         // decoded before the first frame: drawn undecoded, the big layers stalled the loop for ~0.5s at the start
-        img.onload = () => img.decode().catch(() => {}).then(() => resolve(img));
+        img.onload = () => img.decode().catch(() => {}).then(() => resolve(PACKED[name] ? unpack(img, PACKED[name]) : img));
         img.onerror = () => reject(new Error(`RAM RUSH: ${name} did not load`));
         img.src = new URL(`${name}.webp`, ASSETS).href;
     });
@@ -304,11 +314,14 @@ export async function open() {
             const k = g.parryFx / 0.25, b = g.heroLink.box, perfect = g.parryPerfect;
             ctx.save();
             ctx.globalCompositeOperation = 'lighter';
-            ctx.strokeStyle = perfect ? `rgba(240, 253, 255, ${k})` : `rgba(34, 211, 238, ${0.6 * k})`;
-            ctx.shadowColor = '#22d3ee'; ctx.shadowBlur = perfect ? 24 : 10;
-            ctx.lineWidth = perfect ? 6 : 3;
             ctx.beginPath();
             ctx.arc(b.x + b.w / 2, b.y + b.h / 2, (perfect ? 78 : 64) + (1 - k) * 12, -1.1, 1.1);
+            // its halo: the same arc wide and faint (no shadow: a shadow is dear), then the arc
+            ctx.strokeStyle = `rgba(34, 211, 238, ${(perfect ? 0.35 : 0.2) * k})`;
+            ctx.lineWidth = perfect ? 22 : 12;
+            ctx.stroke();
+            ctx.strokeStyle = perfect ? `rgba(240, 253, 255, ${k})` : `rgba(34, 211, 238, ${0.6 * k})`;
+            ctx.lineWidth = perfect ? 6 : 3;
             ctx.stroke();
             ctx.restore();
         }
@@ -568,6 +581,10 @@ export async function open() {
             g.enemies = createEnemies(enemySheet, enemyFrames, { reducedMotion, onXp: (x, y, n) => hud.floatXp(x, y, n), sound: (n) => audio.play(n) });
             hud.clearFloats();
             g.enemies.natural = !g.quiet;
+            g.enemies.prewarm(ctx);
+            // every glow made and drawn once now, unseen (the next frame paints over it), not mid-fight
+            hud.prewarm();
+            warmAll(ctx, [...Object.values(POWERUPS).map(d => d.color), [190, 242, 100], '#ff2d2d', [217, 70, 239]]);
             g.obstacles = createObstacles(obstacleSheet, obstacleFrames, { reducedMotion });
             g.obstacles.natural = !g.quiet;
             g.platforms = createPlatforms(obstacleSheet, obstacleFrames, { reducedMotion });

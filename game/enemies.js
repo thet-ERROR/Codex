@@ -15,9 +15,13 @@
 
 import { ENEMIES, SPAWNS, HIT_FLASH, POWERUPS, ATTACKS, PARRY, difficulty, level } from './config.js';
 import { GROUND } from './hero.js';
+import { glowSprite, colourGlow, drawGlow } from './glow.js';
 import { PATROL, TELEGRAPH, ATTACK, RECOVER, STUNNED, createDirector, step, vulnerable, animOf, damageOf, chanceOf, hurt, landsIn, stun } from './attacks.js';
 
 const W = 960;
+// the warning eye's glow (yellow-hot to red) and the spikes' heat, made once (glow.js)
+const EYE = glowSprite([[0, 'rgba(255, 240, 170, 1)'], [0.35, 'rgba(255, 90, 40, 0.85)'], [1, 'rgba(255, 40, 0, 0)']]);
+const HEAT = glowSprite([[0, 'rgba(255, 200, 80, 1)'], [0.5, 'rgba(255, 110, 20, 0.7)'], [1, 'rgba(255, 60, 0, 0)']]);
 // a fallen enemy drops a power-up with the sum of their chances; which one, weighed by each
 const DROP_TOTAL = Object.values(POWERUPS).reduce((a, d) => a + (d.dropChance || 0), 0);
 const DIE_T = 0.25;                    // the death pop
@@ -378,13 +382,7 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
                 // the warning: the eye (the visor) blinks red-hot while it winds up (steady with reduced motion)
                 if (s.state === TELEGRAPH && s.dying <= 0 && s.def.eye && s.def.attack !== 'laser' && (reducedMotion || Math.floor(s.st * 12) % 2 === 0)) {
                     const ex = dx + w * s.def.eye[0], ey = dy + h * s.def.eye[1];
-                    ctx.globalCompositeOperation = 'lighter';
-                    const g = ctx.createRadialGradient(ex, ey, 0, ex, ey, 22);
-                    g.addColorStop(0, 'rgba(255, 240, 170, 1)');
-                    g.addColorStop(0.35, 'rgba(255, 90, 40, 0.85)');
-                    g.addColorStop(1, 'rgba(255, 40, 0, 0)');
-                    ctx.fillStyle = g;
-                    ctx.beginPath(); ctx.arc(ex, ey, 22, 0, Math.PI * 2); ctx.fill();
+                    drawGlow(ctx, EYE, ex, ey, 22, 1);
                 }
             }
             ctx.restore();
@@ -450,15 +448,8 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
         }
         ctx.restore();
     }
-    function glow(ctx, x, y, r, a, [cr, cg, cb] = [255, 40, 40]) {
-        if (r <= 0) return;
-        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-        g.addColorStop(0, `rgba(255, 235, 245, ${a})`);
-        g.addColorStop(0.4, `rgba(${cr}, ${cg}, ${cb}, ${0.8 * a})`);
-        g.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0)`);
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-    }
+    // a white-hot glow fading to its colour (glow.js: made once, then copied)
+    function glow(ctx, x, y, r, a, colour = [255, 40, 40]) { drawGlow(ctx, colourGlow(colour, true), x, y, r, a, ctx.globalCompositeOperation); }
 
     // The spikes: first a crack in the road that glows hotter and pulses, then the spikes out of it
     function drawSpikes(ctx) {
@@ -470,12 +461,10 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
             const pulse = reducedMotion ? 1 : 0.7 + 0.3 * Math.sin(p.t * 30);
             ctx.save();
             ctx.globalCompositeOperation = 'lighter';
-            const g = ctx.createRadialGradient(p.x, GROUND, 0, p.x, GROUND, 56);
-            g.addColorStop(0, `rgba(255, 200, 80, ${heat * pulse})`);
-            g.addColorStop(0.5, `rgba(255, 110, 20, ${0.7 * heat * pulse})`);
-            g.addColorStop(1, 'rgba(255, 60, 0, 0)');
-            ctx.fillStyle = g;
-            ctx.beginPath(); ctx.ellipse(p.x, GROUND, 56, 18, 0, 0, Math.PI * 2); ctx.fill();
+            // the heat: the round glow, squashed flat along the road
+            ctx.save(); ctx.translate(p.x, GROUND); ctx.scale(1, 18 / 56);
+            drawGlow(ctx, HEAT, 0, 0, 56, heat * pulse);
+            ctx.restore();
             // the crack: a jagged line across the road (fixed shape)
             ctx.strokeStyle = `rgba(255, 235, 150, ${heat})`;
             ctx.lineWidth = 3.5;
@@ -501,10 +490,12 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
     function drawBeam(ctx, s) {
         if (s.state !== TELEGRAPH && s.state !== ATTACK) return;
         const cfg = ATTACKS.beam, m = muzzleOf(s);
-        const len = s.ay > 0 ? Math.min(cfg.length, (GROUND - m.y) / s.ay) : cfg.length;
+        // (no further than the road, nor past the canvas's left edge: what is not seen is not drawn)
+        let len = s.ay > 0 ? Math.min(cfg.length, (GROUND - m.y) / s.ay) : cfg.length;
+        if (s.ax < 0) len = Math.min(len, (m.x + 40) / -s.ax);
         const x1 = m.x + s.ax * len, y1 = m.y + s.ay * len;
         ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
+        // plain blending: 'lighter' over a long, thick beam cost a slow phone up to a quarter of a second a frame
         ctx.lineCap = 'round';
         if (s.state === TELEGRAPH) {
             const k = Math.min(1, s.st / cfg.telegraph);
@@ -518,6 +509,7 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
             ctx.setLineDash([16, 10]);
             ctx.stroke();
             ctx.setLineDash([]);
+            ctx.globalCompositeOperation = 'lighter';           // (only the small glows add light)
             glow(ctx, m.x, m.y, 10 + 22 * k, 0.9, [236, 72, 255]);
         } else {
             const fade = reducedMotion ? 1 : 1 - 0.25 * Math.sin(s.st * 50) ** 2;
@@ -525,11 +517,15 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
                 ctx.strokeStyle = col; ctx.lineWidth = cfg.width * wk;
                 ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(x1, y1); ctx.stroke();
             }
+            ctx.globalCompositeOperation = 'lighter';
             glow(ctx, m.x, m.y, 34, 1, [236, 72, 255]);
             glow(ctx, x1, y1, 30, 0.8, [236, 72, 255]);           // where it burns the road
         }
         ctx.restore();
     }
+
+    // The glows are made when a run starts (glow.js), not in the middle of a fight: making one is the slow part
+    e.prewarm = () => { colourGlow([236, 72, 255], true); colourGlow([255, 40, 40], true); };
 
     // The dust where a bounce landed, and the spark where a RAM glanced off the ball
     function drawBits(ctx, s) {

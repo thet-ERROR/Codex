@@ -173,7 +173,7 @@ describe('RAM RUSH: the hero and his drone', () => {
         await openGame(page);
         const out = await page.evaluate(async () => {
             const f = await (await fetch('/game/assets/sprites.json')).json();
-            const img = new Image(); img.src = '/game/assets/sprites.webp'; await img.decode();
+            const img = await (async () => { const { PACKED } = await import('/game/config.js'); const i = new Image(); i.src = '/game/assets/sprites.webp'; await i.decode(); const k = PACKED.sprites, c = document.createElement('canvas'); c.width = Math.round(i.width / k); c.height = Math.round(i.height / k); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height); return c; })();   // (sent smaller: config PACKED)
             const run = [0, 1, 2, 3, 4, 5, 6, 7].map(k => f[`run${k}`]);
             // how far down the feet reach in each (the lowest solid row), over the canvas height
             const feet = run.map(r => {
@@ -208,9 +208,10 @@ describe('RAM RUSH: the hero and his drone', () => {
         await openGame(page);
         const half = await page.evaluate(async () => {
             const frames = await (await fetch('/game/assets/sprites.json')).json();
-            const img = new Image(); img.src = '/game/assets/sprites.webp'; await img.decode();
+            const img = await (async () => { const { PACKED } = await import('/game/config.js'); const i = new Image(); i.src = '/game/assets/sprites.webp'; await i.decode(); const k = PACKED.sprites, c = document.createElement('canvas'); c.width = Math.round(i.width / k); c.height = Math.round(i.height / k); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height); return c; })();   // (sent smaller: config PACKED)
             const res = {};
-            // inside his outline (a pixel 2 px in from any see-through one): solid; the soft edge is the outline's own
+            // inside his outline (a pixel 3 px in from any see-through one: the sheet travels smaller and is scaled back
+            // up, which softens the edge by ~1.5 px): solid; the soft edge is the outline's own
             for (const k of ['run0', 'run1', 'run4', 'jump', 'slide']) {
                 const f = frames[k];
                 const c = new OffscreenCanvas(f.w, f.h).getContext('2d');
@@ -220,7 +221,7 @@ describe('RAM RUSH: the hero and his drone', () => {
                 let partial = 0, seen = 0;
                 for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) {
                     let inside = true;
-                    for (let dy = -2; dy <= 2 && inside; dy++) for (let dx = -2; dx <= 2; dx++) if (al(x + dx, y + dy) <= 8) { inside = false; break; }
+                    for (let dy = -3; dy <= 3 && inside; dy++) for (let dx = -3; dx <= 3; dx++) if (al(x + dx, y + dy) <= 8) { inside = false; break; }
                     if (!inside) continue;
                     seen++; if (al(x, y) < 230) partial++;
                 }
@@ -2063,9 +2064,11 @@ describe('RAM RUSH: the power-up rows (8c.5)', () => {
         let s = await gameState(page);
         assert.deepEqual(s.rows.map(r => r.id), ['cooling', 'drone']);
         assert.ok(s.rows[0].since < 0.5, 'just taken');
-        await page.waitForTimeout(1200);
+        // the shine ends a second of game time later (waited for in game time: a first draw of new things can
+        // hold the browser a moment, which a fixed wait in real time counted against it)
+        await waitState(page, (s) => s.rows.every(r => r.since > 1.05), 3000);
         s = await gameState(page);
-        assert.ok(s.rows.every(r => r.since > 1), 'the shine is over');
+        assert.ok(s.rows.every(r => r.since > 1 && r.since < 1.6), 'the shine is over: ' + JSON.stringify(s.rows));
         await take(page, ['cooling']);
         await waitState(page, (s) => s.rows[0].since < 0.5, 3000);
         s = await gameState(page);
@@ -3074,4 +3077,42 @@ describe('RAM RUSH: the Orange Bot, more to do with it (asked 2026-11-27)', () =
         assert.deepEqual([out.walking.dying, out.walking.hurt], [false, 1], 'a walking one: it hurts');
     }));
 
+});
+
+describe('RAM RUSH: weight and speed (step 10)', () => {
+    it('no canvas shadow, and no gradient made per frame: glows are made once (glow.js) and only copied after', async () => {
+        const { readFileSync, readdirSync } = await import('node:fs');
+        const dir = new URL('../game/', import.meta.url);
+        for (const f of readdirSync(dir).filter(f => f.endsWith('.js'))) {
+            const src = readFileSync(new URL(f, dir), 'utf8').split(/\r?\n/).filter(l => !l.trim().startsWith('//')).join('\n');
+            assert.ok(!/shadowBlur\s*=/.test(src), `${f} sets a shadow`);
+            const grads = (src.match(/create(Radial|Linear)Gradient\(/g) || []).length;
+            // allowed: glow.js (its sprites), powerups.js (the bubble, once), main.js (the sky, once)
+            const ok = { 'glow.js': 1, 'powerups.js': 1, 'main.js': 1 }[f] || 0;
+            assert.ok(grads <= ok, `${f}: ${grads} gradients`);
+        }
+    });
+
+    it('it weighs under 1.1 MB to fetch (the art at the size it is seen); the sheets travel at their PACKED size, as the packing tool makes them', () => withPage(DESK, async (page) => {
+        await openGame(page);
+        await page.waitForTimeout(500);
+        const out = await page.evaluate(async () => {
+            const { PACKED } = await import('/game/config.js');
+            const bytes = performance.getEntriesByType('resource').filter(r => new URL(r.name).pathname.startsWith('/game/')).reduce((a, r) => a + r.encodedBodySize, 0);
+            const sizes = {};
+            for (const name of Object.keys(PACKED)) {
+                const map = await (await fetch(`/game/assets/${name}.json`)).json();
+                const img = new Image(); img.src = `/game/assets/${name}.webp`; await img.decode();
+                const full = Math.max(...Object.values(map).map(f => f.x + f.w));
+                sizes[name] = { got: img.width, want: full * PACKED[name] };
+            }
+            return { bytes, sizes, PACKED };
+        });
+        assert.ok(out.bytes < 1.1 * 1024 * 1024, `${Math.round(out.bytes / 1024)} KB`);
+        for (const [n, s] of Object.entries(out.sizes)) assert.ok(Math.abs(s.got - s.want) < 6, `${n}: ${s.got} px, its map says ${s.want}`);
+        const { readFileSync } = await import('node:fs');
+        const tool = readFileSync(new URL('./tools/pack-web.py', import.meta.url), 'utf8');
+        const m = tool.match(/PACKED = (\{[^}]*\})/);
+        assert.deepEqual(JSON.parse(m[1].replace(/'/g, '"')), out.PACKED, 'the tool and config.js agree');
+    }));
 });

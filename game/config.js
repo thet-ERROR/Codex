@@ -2,7 +2,11 @@
 // power-up (or later an enemy) means changing a number here, not code.
 
 // The world scrolls in px; distances the player reads (and the spacing of pickups) are in metres
-export const PX_PER_M = 30;          // the road moves 300 px/s = 10 m/s
+export const PX_PER_M = 30;
+// The sprite sheets travel at this share of their size (step 10: no frame of theirs is drawn bigger, and the
+// 960x540 canvas loses any finer detail anyway); main.js scales them back up as they load, so their frame maps
+// stay in full-size pixels. Must match tests/tools/pack-web.py.
+export const PACKED = { sprites: 0.66, enemies: 0.8 };          // the road moves 300 px/s = 10 m/s
 
 // Power-ups (plan §4b). mults multiply the hero's stats while it is on; picking up the same one again
 // only refills its time (no stacking). The colour is its icon's and its glow's; label is the word under
