@@ -238,6 +238,11 @@ export async function open() {
 
     // the sound: made now, while the click, tap or key that opened the game still counts (see audio.js)
     const audio = createAudio();
+    // The site's own music (js/main.js: on only if the visitor turned it on) gives way to the game's: only one
+    // music at a time. Paused while the game is open; back on as it closes, if it was playing.
+    const siteMusic = window.codexMusic;
+    const siteWasPlaying = !!(siteMusic && !siteMusic.paused);
+    if (siteWasPlaying) siteMusic.pause();
     // mode: 'menu' (the picture and its buttons), 'levels' (the difficulty), 'play' (a run)
     const g = { mode: 'menu', immune: { box: null, hit: () => false }, overlay, style, raf: 0, last: 0, distance: 0, paused: false, userPaused: false, images: null, hero: null, closed: false, audio,
         hintT: 7,                    // the keys reminder (on a phone: the swipes)
@@ -491,6 +496,7 @@ export async function open() {
         window.removeEventListener('keyup', onMenuKey, true);
         clearTimeout(g.noteT);
         audio.close();
+        if (siteWasPlaying && siteMusic.paused) siteMusic.play().catch(() => {});
         sizes.disconnect();
         watch.disconnect();
         document.removeEventListener('keydown', onKey);

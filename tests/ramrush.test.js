@@ -3093,7 +3093,7 @@ describe('RAM RUSH: weight and speed (step 10)', () => {
         }
     });
 
-    it('it weighs under 1.1 MB to fetch (the art at the size it is seen); the sheets travel at their PACKED size, as the packing tool makes them', () => withPage(DESK, async (page) => {
+    it('it weighs under 1 MB to fetch (the budget, agreed 2026-11-30) (the art at the size it is seen); the sheets travel at their PACKED size, as the packing tool makes them', () => withPage(DESK, async (page) => {
         await openGame(page);
         await page.waitForTimeout(500);
         const out = await page.evaluate(async () => {
@@ -3108,11 +3108,34 @@ describe('RAM RUSH: weight and speed (step 10)', () => {
             }
             return { bytes, sizes, PACKED };
         });
-        assert.ok(out.bytes < 1.1 * 1024 * 1024, `${Math.round(out.bytes / 1024)} KB`);
+        assert.ok(out.bytes < 1024 * 1024, `${Math.round(out.bytes / 1024)} KB`);
         for (const [n, s] of Object.entries(out.sizes)) assert.ok(Math.abs(s.got - s.want) < 6, `${n}: ${s.got} px, its map says ${s.want}`);
         const { readFileSync } = await import('node:fs');
         const tool = readFileSync(new URL('./tools/pack-web.py', import.meta.url), 'utf8');
         const m = tool.match(/PACKED = (\{[^}]*\})/);
         assert.deepEqual(JSON.parse(m[1].replace(/'/g, '"')), out.PACKED, 'the tool and config.js agree');
+    }));
+});
+
+describe('RAM RUSH: one music at a time (asked 2026-11-30)', () => {
+    const playing = (page) => page.evaluate(() => !window.codexMusic.paused);
+
+    it("the site's music, if the visitor had it on, pauses while the game is open (only the game's music plays) and comes back as it closes", () => withPage({ ...DESK, storage: { codex_audio: 'true', codex_daynight: 'day' } }, async (page) => {
+        await page.mouse.click(700, 860);                       // a first tap: the browser lets music start
+        await page.waitForFunction(() => !window.codexMusic.paused);
+        await openGame(page);
+        assert.equal(await playing(page), false, "the site's music waits");
+        assert.equal((await gameState(page)).sound.music, true, "the game's plays");
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !window.codexMusic.paused, null, { timeout: 3000 });
+    }));
+
+    it("the site's sound is off unless turned on: then the game opens and closes without starting it", () => withPage(DESK, async (page) => {
+        await page.mouse.click(700, 860);
+        await openGame(page);
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(300);
+        assert.equal(await playing(page), false);
+        assert.equal(await page.evaluate(() => localStorage.getItem('codex_audio')), null, 'never turned on by itself');
     }));
 });
