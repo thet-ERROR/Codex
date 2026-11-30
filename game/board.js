@@ -37,6 +37,8 @@ export function createBoard() {
     const b = { result: null };
     let ticket = null, run = 0;   // run: which run a late answer belongs to (a new run makes it stale)
 
+    b.signedIn = () => !!session();
+
     // The board of a level, for the menu; it also wakes a sleeping server before the first run
     b.load = (level) => call('GET', `/ramrush/board?level=${encodeURIComponent(level)}`, { token: session() });
 
