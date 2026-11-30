@@ -2,7 +2,11 @@
 (game/assets/sprites.webp + sprites.json). The renders (20 JPGs, 2048px, 27 MB) are kept outside the repo,
 in the local _minigame-plan/images folder. The run is 8 drawn frames (images/hero-run/run-1..8.png, 141x159, already
 transparent), kept on their shared canvas so his feet do not dance from frame to frame: the canvas bottom is the
-road (in frames 4-5 his feet leave it: the stride's flight).
+road (in frames 4-5 his feet leave it: the stride's flight). The moves in the air and the slide are drawn
+frames in the same style too (images/hero-air: two poses side by side in jump-pair and slide-pair, one in boost
+and land, sent 2026-11-27), each scaled so the hero is the size he is in the run (by his figure's area, the
+same person in any pose), cropped to his outline, standing on its bottom. Of the old renders only the drone
+is still used (and run1, as the size's reference).
 
     pip install pillow numpy scipy
     python tests/tools/build-sprites.py _minigame-plan/images game/assets
@@ -75,7 +79,17 @@ boxes = [im.getchannel('A').point(lambda a: 255 if a > 8 else 0).getbbox() for i
 body = max(b[3] - b[1] for b in boxes if b[3] >= run[0].height - 3)
 k = HERO_H / body
 run = {f'run{i}': im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS) for i, im in enumerate(run)}
-pieces = {**run, **pieces}
+# the moves: (file, its left or right half or the whole, the scale that makes him the run's size)
+AIR = SRC / 'hero-air'
+MOVES = {'jump': ('jump-pair', 0, 0.277), 'fall': ('jump-pair', 1, 0.277), 'slideIn': ('slide-pair', 0, 0.277),
+         'slide': ('slide-pair', 1, 0.277), 'boost': ('boost', None, 0.17), 'land': ('land', None, 0.17)}
+moves = {}
+for name, (f, half, sc) in MOVES.items():
+    im = Image.open(AIR / f'{f}.png').convert('RGBA')
+    if half is not None: im = im.crop((half * im.width // 2, 0, (half + 1) * im.width // 2, im.height))
+    im = im.crop(im.getchannel('A').point(lambda a: 255 if a > 40 else 0).getbbox())
+    moves[name] = im.resize((round(im.width * sc), round(im.height * sc)), Image.LANCZOS)
+pieces = {**run, **moves}                        # (the old renders' own hero poses are no longer drawn)
 rgba, _, dmask = cutout(DRONE_FROM)
 d = crop(rgba, dmask)
 pieces['drone'] = d.resize((DRONE_W, round(d.height * DRONE_W / d.width)), Image.LANCZOS)
@@ -92,6 +106,10 @@ for k, p in pieces.items():
     sx, sy = spots[k]
     sheet.paste(p, (sx, sy))
     meta[k] = {'x': sx, 'y': sy, 'w': p.width, 'h': p.height, 'ax': p.width // 2, 'ay': p.height if k != 'drone' else p.height // 2}
+    # feet: px from the canvas bottom up to his lowest solid pixel (a run frame in the stride's flight has some;
+    # drawn in the air, hero.js lowers it by that, so his feet stay where they are)
+    if k != 'drone':
+        meta[k]['feet'] = p.height - p.getchannel('A').point(lambda a: 255 if a > 128 else 0).getbbox()[3]
 sheet.save(OUT / 'sprites.webp', 'WEBP', quality=86, method=6)
 (OUT / 'sprites.json').write_text(json.dumps(meta, indent=1))
 print({k: (v['w'], v['h']) for k, v in meta.items()}, (OUT / 'sprites.webp').stat().st_size, 'bytes')

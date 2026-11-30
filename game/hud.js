@@ -10,7 +10,8 @@
 // corner or centre, so its text is never under 14 px on the screen; with g.compact the secondary parts hide.
 // A desktop draws at scale 1, exactly as before.
 
-import { HERO, HEARTS, XP_BAR, XP_FLOAT, BOSS_BAR, RAM_TIERS, PX_PER_M, PARRY, POWERUPS, POWERUP_ROW, PAUSE_BUTTON, SOUND_BUTTON } from './config.js';
+import { colourGlow, drawGlow } from './glow.js';
+import { COINS, LEVELS, levelId, HEARTS, XP_BAR, XP_FLOAT, BOSS_BAR, RAM_TIERS, PX_PER_M, PARRY, POWERUPS, POWERUP_ROW, PAUSE_BUTTON, SOUND_BUTTON } from './config.js';
 
 const W = 960, H = 540;
 
@@ -22,6 +23,13 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
     // The XP bar's own state: the level it shows (it may lag behind a level up while it fills to the end),
     // how full it is drawn, its flash, and its texts, made again only when a number changes
     const bar = { level: 1, shown: 0, flash: 0, key: '', lv: '', nums: '', tier: '' };
+
+    // A bar's fill: a pill w long (its ends as round as it is thick, never rounder than it is long). Drawn
+    // as it is, not clipped: a clip makes a mask every frame, which cost a slow phone the most of any HUD part.
+    function pill(x, y, w, h) {
+        if (w <= 0.5) return;
+        ctx.beginPath(); ctx.roundRect(x, y, w, h, Math.min(h / 2, w / 2)); ctx.fill();
+    }
 
     // Draws fn grown by k around (ax, ay): a corner or a centre of the screen stays put, the part grows
     // inward from it. At 1 (a desktop) it is drawn as it always was.
@@ -127,7 +135,7 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
         const sx = reducedMotion ? 0 : Math.sin(life.t * 70) * 3 * (life.shake / HEARTS.shake);
         const r0 = HEARTS.radius;
         ctx.save();
-        for (let k = 0; k < HERO.maxHp; k++) {
+        for (let k = 0; k < g.hero.maxHp; k++) {
             const x = 30 + k * HEARTS.spacing + sx, y = 30;
             let r = r0, fill, stroke;
             if (k === life.lost && life.shake > 0) {
@@ -140,9 +148,8 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
             if (hp === 1 && k === 0) {
                 stroke = '#ff2d2d';
                 if (!reducedMotion) r = r0 * (1 + 0.1 * Math.sin(life.t * Math.PI * 2 * HEARTS.pulse));
-                ctx.save(); ctx.shadowColor = '#ff2d2d'; ctx.shadowBlur = 10;
+                drawGlow(ctx, colourGlow('#ff2d2d'), x, y, r * 2, 0.55);   // its red glow (copied, not a shadow)
                 heart(x, y, r, true, fill, stroke);
-                ctx.restore();
                 continue;
             }
             heart(x, y, r, k < hp, fill, stroke);
@@ -175,12 +182,9 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
         ctx.save();
         ctx.fillStyle = 'rgba(13, 12, 29, 0.75)';
         ctx.beginPath(); ctx.roundRect(B.x, B.y, B.w, B.h, B.h / 2); ctx.fill();
-        // the fill, clipped to the bar's round ends
-        ctx.save();
-        ctx.beginPath(); ctx.roundRect(B.x, B.y, B.w, B.h, B.h / 2); ctx.clip();
+        // the fill, round at both ends
         ctx.fillStyle = bar.flash > 0 ? `rgba(255, 240, 255, ${0.6 + 0.4 * bar.flash / B.flash})` : B.color;
-        ctx.fillRect(B.x, B.y, B.w * Math.max(0, Math.min(1, bar.shown)), B.h);
-        ctx.restore();
+        pill(B.x, B.y, B.w * Math.max(0, Math.min(1, bar.shown)), B.h);
         ctx.lineWidth = 1.5;
         ctx.strokeStyle = 'rgba(241, 240, 247, 0.35)';
         ctx.beginPath(); ctx.roundRect(B.x, B.y, B.w, B.h, B.h / 2); ctx.stroke();
@@ -196,6 +200,11 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
         ctx.textAlign = 'left';
         ctx.fillStyle = '#f0abfc';
         ctx.strokeText(bar.tier, B.x + B.w + 8, cy); ctx.fillText(bar.tier, B.x + B.w + 8, cy);
+        // the difficulty level, under the bar (plan §9)
+        const L = LEVELS[levelId()];
+        ctx.font = '800 9px system-ui, sans-serif';
+        ctx.fillStyle = L.color;
+        ctx.strokeText(L.label, B.x + 7, B.y + B.h + 9); ctx.fillText(L.label, B.x + 7, B.y + B.h + 9);
         ctx.restore();
     }
     // LEVEL UP!: a banner with the new tier, fading out over its time (XP_BAR.banner)
@@ -212,21 +221,41 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
         ctx.fillStyle = '#f1f0f7'; ctx.fillText(`LV ${g.prog.level} · ${g.prog.tier().name}`, W / 2, 182);
         ctx.restore();
     }
+    // The GAME OVER line about the leaderboard (game/board.js), or null while there is nothing to say
+    function boardLine() {
+        const r = g.board && g.board.result, T = txt().board;
+        if (!r || !T) return null;
+        if (r.state === 'ranked' && r.me) return { text: r.best ? T.best(r.me.rank) : T.rank(r.me.rank, r.me.score), hi: r.best };
+        return T[r.state] ? { text: T[r.state], hi: false } : null;
+    }
+    h.boardLine = () => { const l = boardLine(); return l && l.text; };
     function overText() {
         ctx.textAlign = 'center';
         ctx.fillStyle = '#f1f0f7';
         ctx.font = '800 52px system-ui, sans-serif';
         ctx.fillText(txt().over, W / 2, H / 2 - 30);
+        const L = LEVELS[levelId()];
+        ctx.font = '800 15px system-ui, sans-serif';
+        ctx.fillStyle = L.color;
+        ctx.fillText(L.label, W / 2, H / 2 - 82);
+        ctx.fillStyle = '#f1f0f7';
         ctx.font = '600 20px system-ui, sans-serif';
         ctx.fillStyle = '#22d3ee';
-        ctx.fillText(`${txt().score} ${g.enemies.score} · ${Math.floor(g.distance / PX_PER_M)} m · ${g.enemies.killed} ${txt().kills} · LV ${g.prog.level}`, W / 2, H / 2 + 12);
+        ctx.fillText(`${txt().score} ${g.enemies.score} · ${Math.floor(g.distance / PX_PER_M)} m · ${g.coins.count} coins · ${g.enemies.killed} ${txt().kills} · LV ${g.prog.level}`, W / 2, H / 2 + 12);
         const r = g.records;
         ctx.font = '600 15px system-ui, sans-serif';
         ctx.fillStyle = r.beat.score || r.beat.distance ? '#f0abfc' : 'rgba(241, 240, 247, 0.6)';
         ctx.fillText(`${r.beat.score || r.beat.distance ? txt().newBest + ' ' : ''}${txt().best}: ${r.best.score} · ${r.best.distance} m · LV ${r.best.level}`, W / 2, H / 2 + 40);
+        // the leaderboard: sent, the place, or why not
+        const line = boardLine();
+        if (line) {
+            ctx.font = '600 15px system-ui, sans-serif';
+            ctx.fillStyle = line.hi ? '#a3e635' : 'rgba(241, 240, 247, 0.6)';
+            ctx.fillText(line.text, W / 2, H / 2 + 66);
+        }
         ctx.font = '500 17px system-ui, sans-serif';
         ctx.fillStyle = 'rgba(241, 240, 247, 0.75)';
-        ctx.fillText(touchUI ? txt().againTouch : txt().again, W / 2, H / 2 + 74);
+        ctx.fillText(touchUI ? txt().againTouch : txt().again, W / 2, H / 2 + 100);
     }
     function drawOver() {
         ctx.save();
@@ -275,11 +304,25 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
         if (d.shield) return f.shield(d.shield);
         if (d.every) return f.drone(d.every);
         if (d.sprint) return f.sprint(x1(d.sprint));
+        if (d.magnet) return f.magnet(d.coinXp);
         return '';
     }
     const effects = {};
     for (const id of Object.keys(POWERUPS)) effects[id] = effect(id);
     h.effects = effects;
+    // Every power-up row's words, in their fonts, drawn once unseen when a run starts: the first time a
+    // browser lays out text in a font it has not used yet costs it a moment (a stall as a power-up was taken)
+    h.prewarm = () => {
+        ctx.save();
+        ctx.globalAlpha = 0.004;
+        for (const [font, words] of [['700 12px system-ui, sans-serif', Object.values(POWERUPS).map(d => d.name)],
+            ['600 10px system-ui, sans-serif', Object.values(effects)], ['800 15px ui-monospace, monospace', ['6000 MHz']],
+            ['900 17px system-ui, sans-serif', ['+10 XP']], ['900 40px system-ui, sans-serif', [txt().levelUp]]]) {
+            ctx.font = font;
+            for (const w of words) { ctx.strokeText(w, 0, 20); ctx.fillText(w, 0, 20); }
+        }
+        ctx.restore();
+    };
 
     // One row per power-up on (8c.5): its icon, its name, a bar of the time left, what it does. Taken (or
     // taken again): the icon pops and the name shines in its colour for a moment. The last seconds blink.
@@ -346,6 +389,38 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
     }
     h.life = (dt) => at(0, 0, scale(), drawLife, dt);
 
+    // Top right, left of the buttons: the metres run and the coins (a coin pops when one is taken). The
+    // texts are made again only when a number changes.
+    const stats = { m: -1, c: -1, mText: '', cText: '', pop: 0 };
+    h.stats = (dt, metres, coins) => {
+        if (coins > stats.c && stats.c >= 0) stats.pop = 0.25;
+        stats.pop = Math.max(0, stats.pop - dt);
+        if (metres !== stats.m) { stats.m = metres; stats.mText = `${metres} m`; }
+        if (coins !== stats.c) { stats.c = coins; stats.cText = `${coins}`; }
+        at(W, 0, scale(), drawStats);
+    };
+    function drawStats() {
+        const right = SOUND_BUTTON.x - SOUND_BUTTON.size / 2 - 12, y = SOUND_BUTTON.y;
+        ctx.save();
+        ctx.font = '800 16px system-ui, sans-serif';
+        ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(13, 12, 29, 0.85)';
+        ctx.fillStyle = '#fde68a';
+        ctx.strokeText(stats.cText, right, y + 1); ctx.fillText(stats.cText, right, y + 1);
+        const cw = ctx.measureText(stats.cText).width;
+        // the coin
+        const r = COINS.radius * 0.8 * (1 + (reducedMotion ? 0 : stats.pop * 1.6)), cx = right - cw - 6 - r;
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath(); ctx.arc(cx, y, r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(cx, y, r * 0.65, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#f1f0f7';
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(13, 12, 29, 0.85)';
+        const mx = cx - COINS.radius - 14;
+        ctx.strokeText(stats.mText, mx, y + 1); ctx.fillText(stats.mText, mx, y + 1);
+        ctx.restore();
+    }
+
     // The sound button, left of the pause button: a speaker with its waves, or crossed out when off.
     // solid: drawn over the pause screen (like the pause button then)
     let soundSolid = false;
@@ -408,18 +483,15 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
     const boss = { who: null, trail: 1, hold: 0 };
     let bossNow = null;
     function drawBossBar() {
-        const s = bossNow, B = BOSS_BAR, life = Math.max(0, s.hp) / s.def.hp;
+        const s = bossNow, B = BOSS_BAR, life = Math.max(0, s.hp) / s.maxHp;
         const x = s.x - B.w / 2, y = s.y - s.drawH - B.gap - B.h;
         ctx.save();
         ctx.fillStyle = 'rgba(10, 6, 24, 0.8)';
         ctx.beginPath(); ctx.roundRect(x - 3, y - 3, B.w + 6, B.h + 6, (B.h + 6) / 2); ctx.fill();
-        ctx.save();
-        ctx.beginPath(); ctx.roundRect(x, y, B.w, B.h, B.h / 2); ctx.clip();
         ctx.fillStyle = B.trail;
-        ctx.fillRect(x, y, B.w * boss.trail, B.h);
+        pill(x, y, B.w * boss.trail, B.h);
         ctx.fillStyle = s.flash > 0 ? '#ffffff' : B.color;
-        ctx.fillRect(x, y, B.w * life, B.h);
-        ctx.restore();
+        pill(x, y, B.w * life, B.h);
         ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(241, 240, 247, 0.4)';
         ctx.beginPath(); ctx.roundRect(x, y, B.w, B.h, B.h / 2); ctx.stroke();
         ctx.font = '800 11px system-ui, sans-serif';
@@ -433,7 +505,7 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
     h.bossBar = (s, dt) => {
         bossNow = s;
         if (!s) { boss.who = null; return; }
-        const life = Math.max(0, s.hp) / s.def.hp;
+        const life = Math.max(0, s.hp) / s.maxHp;
         if (boss.who !== s) { boss.who = s; boss.trail = life; boss.hold = 0; boss.hp = s.hp; }
         if (s.hp < boss.hp) boss.hold = BOSS_BAR.hold;          // a new blow: the trail waits again
         boss.hp = s.hp;
@@ -442,9 +514,9 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
         boss.trail = Math.max(boss.trail, life);
         at(s.x, s.y - s.drawH - BOSS_BAR.gap, scale(), drawBossBar);
     };
-    h.bossInfo = () => (boss.who ? { trail: boss.trail, hold: boss.hold, life: Math.max(0, boss.who.hp) / boss.who.def.hp } : null);
+    h.bossInfo = () => (boss.who ? { trail: boss.trail, hold: boss.hold, life: Math.max(0, boss.who.hp) / boss.who.maxHp } : null);
     // For the tests: what the hearts are doing now
-    h.info = () => ({ shake: life.shake, pop: life.pop, lost: life.lost, last: g.hero.hp === 1,
+    h.info = () => ({ stats: { m: stats.m, c: stats.c }, shake: life.shake, pop: life.pop, lost: life.lost, last: g.hero.hp === 1,
         bar: { level: bar.level, shown: bar.shown, flash: bar.flash, nums: bar.nums } });
     h.rows = (p) => [...p.active.values()].map(a => ({ id: a.id, remaining: a.remaining, since: p.t - (a.at ?? -99), blinkOff: p.blinkOff(a.remaining) }));
     h.xp = (dt) => at(0, 0, scale(), drawXp, dt);

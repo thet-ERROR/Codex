@@ -15,6 +15,8 @@ export const STATS = {
     damage: 1,
     range: 1100        // px a stick flies before it is spent
 };
+import { colourGlow, drawGlow } from './glow.js';
+
 const POOL = 8;
 const BOLTS = 4;                         // the drone's shots (power-up Drone Assist): their own small pool
 const THROW_CONE = 35 * Math.PI / 180;   // how far up or down a click may send it
@@ -170,12 +172,10 @@ export function createRams() {
             ctx.translate(s.x, s.y);
             ctx.rotate(s.a);
             ctx.scale(1.2, 1.2);
-            ctx.shadowColor = 'rgba(217, 70, 239, 1)';
-            ctx.shadowBlur = 14;
+            drawGlow(ctx, colourGlow([217, 70, 239]), 0, 0, 34, 0.7);     // its glow (copied, not a shadow)
             // the board
             ctx.fillStyle = '#17803f';
             ctx.fillRect(-23, -7, 46, 14);
-            ctx.shadowBlur = 0;
             ctx.strokeStyle = '#0b4d25';
             ctx.lineWidth = 1;
             ctx.strokeRect(-23, -7, 46, 14);

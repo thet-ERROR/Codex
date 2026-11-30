@@ -14,9 +14,26 @@
 // Overclock CPU: a sprint (main.js runs the road faster and keeps the obstacles off him); here its look:
 // orange speed streaks behind him and a hot glow.
 
+import { colourGlow, glowSprite, drawGlow } from './glow.js';
 import { POWERUPS, POWERUP_WARN, STAT_CAPS, PICKUPS, PX_PER_M } from './config.js';
 
 const W = 960;
+// the auras, made once (glow.js): XMP's cyan, Overclock's orange
+const AURA_XMP = glowSprite([[0, 'rgba(34, 211, 238, 0.38)'], [0.2, 'rgba(34, 211, 238, 0.38)'], [0.6, 'rgba(34, 211, 238, 0.16)'], [1, 'rgba(34, 211, 238, 0)']]);
+// Liquid Cooling's bubble: lit from the top left, its rim brighter (made once, 128 px, then stretched)
+const BUBBLE = (() => {
+    const c = document.createElement('canvas'), S = 128, R = S / 2;
+    c.width = c.height = S;
+    const x = c.getContext('2d');
+    const g = x.createRadialGradient(R - R * 0.3, R - R * 0.35, R * 0.1, R, R, R);
+    g.addColorStop(0, 'rgba(219, 234, 254, 0.28)');
+    g.addColorStop(0.75, 'rgba(96, 165, 250, 0.12)');
+    g.addColorStop(1, 'rgba(96, 165, 250, 0.4)');
+    x.fillStyle = g;
+    x.beginPath(); x.arc(R, R, R, 0, Math.PI * 2); x.fill();
+    return c;
+})();
+const AURA_SPRINT = glowSprite([[0, 'rgba(251, 146, 60, 0.3)'], [0.2, 'rgba(251, 146, 60, 0.3)'], [1, 'rgba(251, 146, 60, 0)']]);
 const POOL = 3;
 
 export function createPowerups({ rng = Math.random, reducedMotion = false } = {}) {
@@ -135,15 +152,8 @@ export function createPowerups({ rng = Math.random, reducedMotion = false } = {}
     // The drone glows while the power-up is on, and flashes as it fires
     p.drawDrone = (ctx, drone) => {
         if (!p.isOn('drone') || blinkOff(p.remaining('drone'))) return;
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
         const r = 34 + (p.droneFlash > 0 ? 16 : 0);
-        const g = ctx.createRadialGradient(drone.x, drone.y, 2, drone.x, drone.y, r);
-        g.addColorStop(0, `rgba(190, 242, 100, ${p.droneFlash > 0 ? 0.8 : reducedMotion ? 0.3 : 0.4})`);
-        g.addColorStop(1, 'rgba(163, 230, 53, 0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(drone.x - r, drone.y - r, r * 2, r * 2);
-        ctx.restore();
+        drawGlow(ctx, colourGlow([190, 242, 100]), drone.x, drone.y, r, p.droneFlash > 0 ? 0.8 : reducedMotion ? 0.3 : 0.4);
     };
 
     p.pickups = () => pool.filter(s => s.on).map(s => ({ id: s.id, x: s.x, y: s.y }));
@@ -169,6 +179,14 @@ export function createPowerups({ rng = Math.random, reducedMotion = false } = {}
             ctx.beginPath(); ctx.arc(0, 0, 3.6 * s, 0, Math.PI * 2); ctx.fill();
             ctx.strokeStyle = '#a3e635'; ctx.lineWidth = 2.5 * s;
             ctx.beginPath(); ctx.moveTo(-14 * s, -9 * s); ctx.lineTo(-6 * s, -5 * s); ctx.moveTo(14 * s, -9 * s); ctx.lineTo(6 * s, -5 * s); ctx.stroke();
+        },
+        psu(ctx, s) {
+            // a lightning bolt: the surge
+            ctx.fillStyle = '#facc15';
+            ctx.beginPath();
+            ctx.moveTo(3 * s, -14 * s); ctx.lineTo(-8 * s, 2 * s); ctx.lineTo(-1 * s, 2 * s);
+            ctx.lineTo(-4 * s, 14 * s); ctx.lineTo(8 * s, -3 * s); ctx.lineTo(1 * s, -3 * s); ctx.closePath();
+            ctx.fill();
         },
         overclock(ctx, s) {
             // a CPU: a chip with its pins
@@ -201,13 +219,11 @@ export function createPowerups({ rng = Math.random, reducedMotion = false } = {}
         ctx.fillStyle = 'rgba(13, 12, 29, 0.85)';
         ctx.strokeStyle = color;
         ctx.lineWidth = 2.5;
-        ctx.shadowColor = color;
-        ctx.shadowBlur = 14;
+        drawGlow(ctx, colourGlow(color), 0, 0, r * 1.65, 0.55);      // its halo (a copied glow, not a shadow)
         ctx.beginPath();
         ctx.arc(0, 0, r, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-        ctx.shadowBlur = 0;
         (GLYPHS[id] || GLYPHS.xmp)(ctx, r / 22);
         ctx.restore();
     }
@@ -235,19 +251,12 @@ export function createPowerups({ rng = Math.random, reducedMotion = false } = {}
     p.drawAura = (ctx, box) => {
         drawShield(ctx, box);
         drawSprint(ctx, box);
+        drawMagnet(ctx, box);
         if (!p.isOn('xmp')) return;
         if (blinkOff(p.remaining('xmp'))) return;
         const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
         const R = Math.max(box.w, box.h) * 0.85;
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        const g = ctx.createRadialGradient(cx, cy, R * 0.2, cx, cy, R);
-        g.addColorStop(0, `rgba(34, 211, 238, ${reducedMotion ? 0.2 : 0.38})`);
-        g.addColorStop(0.6, `rgba(34, 211, 238, ${reducedMotion ? 0.08 : 0.16})`);
-        g.addColorStop(1, 'rgba(34, 211, 238, 0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
-        ctx.restore();
+        drawGlow(ctx, AURA_XMP, cx, cy, R, reducedMotion ? 0.53 : 1);
     };
 
     // Overclock CPU: streaks behind him (they run at a fixed pace through fixed lanes: nothing random per
@@ -256,13 +265,9 @@ export function createPowerups({ rng = Math.random, reducedMotion = false } = {}
         if (!p.isOn('overclock') || blinkOff(p.remaining('overclock'))) return;
         const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
         ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
         const R = Math.max(box.w, box.h) * 0.8;
-        const g = ctx.createRadialGradient(cx, cy, R * 0.2, cx, cy, R);
-        g.addColorStop(0, 'rgba(251, 146, 60, 0.3)');
-        g.addColorStop(1, 'rgba(251, 146, 60, 0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+        drawGlow(ctx, AURA_SPRINT, cx, cy, R, 1);
+        ctx.globalCompositeOperation = 'lighter';
         if (!reducedMotion) {
             ctx.strokeStyle = 'rgba(253, 186, 116, 0.7)';
             ctx.lineWidth = 3; ctx.lineCap = 'round';
@@ -278,20 +283,29 @@ export function createPowerups({ rng = Math.random, reducedMotion = false } = {}
         ctx.restore();
     }
 
+    // PSU Surge: the magnet's field, a faint gold ring that breathes (still with reduced motion)
+    function drawMagnet(ctx, box) {
+        if (!p.isOn('psu') || blinkOff(p.remaining('psu'))) return;
+        const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+        const r = POWERUPS.psu.magnet * (reducedMotion ? 0.5 : 0.45 + 0.05 * Math.sin(p.t * 4));
+        ctx.save();
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 8]);
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+    }
+
     function drawShield(ctx, box) {
         const cx = box.x + box.w / 2, cy = box.y + box.h / 2, R = Math.max(box.w, box.h) * 0.62;
         if (p.isOn('cooling') && !blinkOff(p.remaining('cooling'))) {
             const wob = reducedMotion ? 0 : Math.sin(p.t * 5) * 2;
+            const r = R + wob;
+            ctx.drawImage(BUBBLE, cx - r, cy - r, r * 2, r * 2);      // the bubble, made once (no gradient a frame)
             ctx.save();
-            const g = ctx.createRadialGradient(cx - R * 0.3, cy - R * 0.35, R * 0.1, cx, cy, R + wob);
-            g.addColorStop(0, 'rgba(219, 234, 254, 0.28)');
-            g.addColorStop(0.75, 'rgba(96, 165, 250, 0.12)');
-            g.addColorStop(1, 'rgba(96, 165, 250, 0.4)');
-            ctx.fillStyle = g;
-            ctx.beginPath(); ctx.arc(cx, cy, R + wob, 0, Math.PI * 2); ctx.fill();
             ctx.strokeStyle = 'rgba(147, 197, 253, 0.85)';
             ctx.lineWidth = 2;
-            ctx.stroke();
+            ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
             ctx.restore();
         }
         if (p.breakT > 0) {

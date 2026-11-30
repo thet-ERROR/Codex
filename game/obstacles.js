@@ -72,7 +72,9 @@ export function createObstacles(sheet, frames, { rng = Math.random, reducedMotio
     // module (whether a boss stands, a laser is about, an enemy just came in; hold() keeps the next one back)
     o.update = (dt, scroll, distM, hero, enemies) => {
         // a new one, when it is time and it is fair
-        if (o.natural && distM >= o.nextAtM && right() < W + ENTER - SP.minGap) {
+        // (room after the last one: minGap px, or minGapS s of road at this speed, whichever is more)
+        const room = Math.max(SP.minGap, difficulty(distM).speed * SP.minGapS);
+        if (o.natural && distM >= o.nextAtM && right() < W + ENTER - room) {
             const zone = SP.zones[Math.min(SP.zones.length - 1, Math.floor(distM / SPAWNS.zoneM))];
             let id = zone[Math.floor(rng() * zone.length)];
             const busy = enemies && (enemies.boss() || enemies.justIn());
@@ -171,7 +173,7 @@ export function createObstacles(sheet, frames, { rng = Math.random, reducedMotio
     };
 
     // For the tests
-    o.list = () => pool.filter(s => s.on).map(s => ({ id: s.id, x: s.x, y: s.y, w: s.w, h: s.h, t: s.t, role: s.def.role,
+    o.list = () => pool.filter(s => s.on).map(s => ({ ref: s, id: s.id, x: s.x, y: s.y, w: s.w, h: s.h, t: s.t, role: s.def.role,
         phase: s.def.cycle ? phase(s) : null, hazard: { ...o.hazard(s) } }));
     o.cars = () => cars.filter(c => c.on).map(c => ({ x: c.x, y: c.y, back: c.back }));
     o.clear = () => { for (const s of pool) s.on = false; for (const c of cars) c.on = false; o.nextAtM = SP.firstM; };

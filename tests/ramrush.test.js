@@ -14,11 +14,19 @@ async function withPage(opts, body) {
     try { await body(page); } finally { await page.context().close(); }
 }
 const gameFiles = (page) => page.evaluate(() => performance.getEntriesByType('resource').map(r => new URL(r.name).pathname).filter(p => p.startsWith('/game/')));
-const openGame = async (page) => {
+// Opens the game and starts a run from its menu (plan §9): Start, then a level (MEDIUM unless told)
+const openMenu = async (page) => {
     await page.evaluate(() => window.runTerminalCommand('ramrush'));
     await page.locator('#rr-overlay').waitFor();
     await page.waitForFunction(() => document.querySelector('#rr-overlay .rr-status')?.textContent === '', null, { timeout: 8000 });
 };
+const startRun = (page, level = 'medium') => page.evaluate(async (level) => {
+    document.querySelector('.rr-menu .rr-start').click();
+    document.querySelector(`.rr-menu .rr-level[data-level="${level}"]`).click();
+    const m = await import('/game/main.js');
+    for (let k = 0; k < 300 && !(m.state() && m.state().mode === 'play'); k++) await new Promise(r => setTimeout(r, 10));
+}, level);
+const openGame = async (page, level = 'medium') => { await openMenu(page); await startRun(page, level); };
 const leftovers = (page) => page.evaluate(() => ({
     overlay: !!document.getElementById('rr-overlay'),
     style: !!document.getElementById('rr-style'),
@@ -165,7 +173,7 @@ describe('RAM RUSH: the hero and his drone', () => {
         await openGame(page);
         const out = await page.evaluate(async () => {
             const f = await (await fetch('/game/assets/sprites.json')).json();
-            const img = new Image(); img.src = '/game/assets/sprites.webp'; await img.decode();
+            const img = await (async () => { const { PACKED } = await import('/game/config.js'); const i = new Image(); i.src = '/game/assets/sprites.webp'; await i.decode(); const k = PACKED.sprites, c = document.createElement('canvas'); c.width = Math.round(i.width / k); c.height = Math.round(i.height / k); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height); return c; })();   // (sent smaller: config PACKED)
             const run = [0, 1, 2, 3, 4, 5, 6, 7].map(k => f[`run${k}`]);
             // how far down the feet reach in each (the lowest solid row), over the canvas height
             const feet = run.map(r => {
@@ -200,9 +208,10 @@ describe('RAM RUSH: the hero and his drone', () => {
         await openGame(page);
         const half = await page.evaluate(async () => {
             const frames = await (await fetch('/game/assets/sprites.json')).json();
-            const img = new Image(); img.src = '/game/assets/sprites.webp'; await img.decode();
+            const img = await (async () => { const { PACKED } = await import('/game/config.js'); const i = new Image(); i.src = '/game/assets/sprites.webp'; await i.decode(); const k = PACKED.sprites, c = document.createElement('canvas'); c.width = Math.round(i.width / k); c.height = Math.round(i.height / k); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height); return c; })();   // (sent smaller: config PACKED)
             const res = {};
-            // inside his outline (a pixel 2 px in from any see-through one): solid; the soft edge is the outline's own
+            // inside his outline (a pixel 3 px in from any see-through one: the sheet travels smaller and is scaled back
+            // up, which softens the edge by ~1.5 px): solid; the soft edge is the outline's own
             for (const k of ['run0', 'run1', 'run4', 'jump', 'slide']) {
                 const f = frames[k];
                 const c = new OffscreenCanvas(f.w, f.h).getContext('2d');
@@ -212,7 +221,7 @@ describe('RAM RUSH: the hero and his drone', () => {
                 let partial = 0, seen = 0;
                 for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) {
                     let inside = true;
-                    for (let dy = -2; dy <= 2 && inside; dy++) for (let dx = -2; dx <= 2; dx++) if (al(x + dx, y + dy) <= 8) { inside = false; break; }
+                    for (let dy = -3; dy <= 3 && inside; dy++) for (let dx = -3; dx <= 3; dx++) if (al(x + dx, y + dy) <= 8) { inside = false; break; }
                     if (!inside) continue;
                     seen++; if (al(x, y) < 230) partial++;
                 }
@@ -331,7 +340,7 @@ describe('RAM RUSH: the HUD on a phone (8c.6)', () => {
                 get: (t, k) => k === 'fillText' ? (w) => words.push(w) : k === 'measureText' ? () => ({ width: 10 }) : (k in t ? t[k] : () => {}),
                 set: (t, k, v) => { t[k] = v; return true; }
             });
-            const fx = { speed: 'speed', rate: 'rate', damage: 'damage', shield: () => 'shield', drone: () => 'drone', sprint: () => 'sprint' };
+            const fx = { speed: 'speed', rate: 'rate', damage: 'damage', shield: () => 'shield', drone: () => 'drone', sprint: () => 'sprint', magnet: () => 'magnet' };
             const txt = () => ({ fx, paused: 'PAUSED', resume: 'P to resume', resumeTouch: 'Tap ▶ to resume' });
             const p = createPowerups();
             p.activate('xmp');
@@ -709,14 +718,19 @@ describe('RAM RUSH: power-ups, XMP first', () => {
         assert.equal(s.taken, 1);
         assert.equal(s.powerups[0].id, 'xmp');
         assert.equal(s.pickups.length, 0, 'taken off the road');
-        await page.keyboard.press('KeyJ');
-        await page.waitForTimeout(40);
-        s = await gameState(page);
+        // read on the first frame the RAM is out (a fixed wait read it later and later under load)
+        s = await page.evaluate(async () => {
+            const m = await import('/game/main.js');
+            window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyJ', bubbles: true }));
+            window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyJ', bubbles: true }));
+            for (let k = 0; k < 200 && !m.state().rams.length; k++) await new Promise(r => requestAnimationFrame(r));
+            return m.state();
+        });
         const r = s.rams[0];
         assert.ok(Math.abs(r.vx - 1440) < 1, `speed ${r.vx}`);
         assert.equal(r.damage, 1.5);
         assert.equal(r.hot, true);
-        assert.ok(s.cooldown <= 0.24 && s.cooldown > 0.15, `cooldown ${s.cooldown}`);
+        assert.ok(s.cooldown <= 0.24 && s.cooldown > 0.18, `cooldown ${s.cooldown} (0.4 × 0.6, one frame in)`);
     }));
 
     it('a RAM that hits a pickup takes it too', () => withPage(DESK, async (page) => {
@@ -1028,7 +1042,7 @@ describe('RAM RUSH: the Blue Runner and its Charge (5b)', () => {
         assert.ok(log[stopped][0].x > 300, `stopped well before the hero: ${log[stopped][0].x}`);
     }));
 
-    it('it comes from 500 m on: before that only Orange Bots, from 500 to 1000 m both', () => withPage(DESK, async (page) => {
+    it('it comes from 500 m on: before that only Orange Bots, from 500 to 1000 m it (and the drones) too', () => withPage(DESK, async (page) => {
         await openGame(page);
         const out = await page.evaluate(async () => {
             const { createEnemies } = await import('/game/enemies.js');
@@ -1045,7 +1059,7 @@ describe('RAM RUSH: the Blue Runner and its Charge (5b)', () => {
         });
         assert.ok(out.filter(([m]) => m < 500).every(([, id]) => id === 'orangeBot'), 'only Orange Bots first');
         const later = new Set(out.filter(([m]) => m >= 500 && m < 1000).map(([, id]) => id));
-        assert.deepEqual([...later].sort(), ['blueRunner', 'orangeBot']);
+        assert.deepEqual([...later].sort(), ['blueRunner', 'orangeBot', 'spyDrone']);
     }));
 
     it('in the game: standing still costs a heart; jumped over in time, it does no harm', () => withPage(DESK, async (page) => {
@@ -1132,7 +1146,7 @@ describe('RAM RUSH: the Spy Drone and its Laser (5b)', () => {
         assert.equal(hits, 0);
     }));
 
-    it('from 1000 m on: before that no drones, after it they come too', () => withPage(DESK, async (page) => {
+    it('from 500 m on (asked: sooner, was 1000): before that no drones, after it they come too', () => withPage(DESK, async (page) => {
         await openGame(page);
         const out = await page.evaluate(async () => {
             const { createEnemies } = await import('/game/enemies.js');
@@ -1147,8 +1161,8 @@ describe('RAM RUSH: the Spy Drone and its Laser (5b)', () => {
             for (; m < 3000; m++) e.update(0.016, 2000, m, null, null, null);
             return seen;
         });
-        assert.ok(out.filter(([m]) => m < 1000).every(([, id]) => id !== 'spyDrone'));
-        assert.ok(out.some(([m, id]) => m >= 1000 && id === 'spyDrone'));
+        assert.ok(out.filter(([m]) => m < 500).every(([, id]) => id !== 'spyDrone'));
+        assert.ok(out.some(([m, id]) => m >= 500 && m < 1000 && id === 'spyDrone'));
     }));
 
     it('in the game: standing still under it costs a heart', () => withPage(DESK, async (page) => {
@@ -1555,7 +1569,7 @@ describe('RAM RUSH: power-ups, Liquid Cooling (4b)', () => {
             e.update(0.016, 0, 0, null, { hit: () => 5 }, { spawn: (id) => drops.push(id) });
             return { road, drops };
         });
-        assert.ok(out.road.xmp > out.road.cooling && out.road.cooling > 70, JSON.stringify(out.road));   // its weight: 2 of 9
+        assert.ok(out.road.xmp > out.road.cooling && out.road.cooling > 50, JSON.stringify(out.road));   // its weight: 2 of 11
         assert.deepEqual(out.drops, ['cooling']);
     }));
 
@@ -1718,7 +1732,7 @@ describe('RAM RUSH: XP, levels and the RAM tier (step 7)', () => {
         assert.equal(s.records.level, 2);
         assert.ok(s.records.distance > 0);
         const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('ramrush-records')));
-        assert.deepEqual(stored, s.records);
+        assert.deepEqual(stored.medium, s.records, 'kept as MEDIUM\'s (each level has its own)');
         await page.waitForTimeout(500);
         await page.keyboard.press('Space');
         await waitState(page, (s) => !s.over, 1000);
@@ -2040,7 +2054,7 @@ describe('RAM RUSH: the power-up rows (8c.5)', () => {
         await openSettled(page);
         const fx = await page.evaluate(async () => (await import('/game/main.js')).hudEffects());
         assert.deepEqual(fx, { xmp: 'RAM ×1.6 ταχύτητα · ×1.7 ρυθμός · ×1.5 ζημιά', cooling: 'ασπίδα · 1 χτύπημα', drone: 'drone · βολή ανά 0.8 s',
-            overclock: 'sprint ×1.4 · ασυλία σε εμπόδια' });
+            overclock: 'sprint ×1.4 · ασυλία σε εμπόδια', psu: 'μαγνήτης coins · XP ×2' });
     }));
 
     it('a row per power-up on, in the order taken; taken, its icon pops and its name shines for 1 s; taken again, it does so again', () => withPage(DESK, async (page) => {
@@ -2050,9 +2064,11 @@ describe('RAM RUSH: the power-up rows (8c.5)', () => {
         let s = await gameState(page);
         assert.deepEqual(s.rows.map(r => r.id), ['cooling', 'drone']);
         assert.ok(s.rows[0].since < 0.5, 'just taken');
-        await page.waitForTimeout(1200);
+        // the shine ends a second of game time later (waited for in game time: a first draw of new things can
+        // hold the browser a moment, which a fixed wait in real time counted against it)
+        await waitState(page, (s) => s.rows.every(r => r.since > 1.05), 3000);
         s = await gameState(page);
-        assert.ok(s.rows.every(r => r.since > 1), 'the shine is over');
+        assert.ok(s.rows.every(r => r.since > 1 && r.since < 1.6), 'the shine is over: ' + JSON.stringify(s.rows));
         await take(page, ['cooling']);
         await waitState(page, (s) => s.rows[0].since < 0.5, 3000);
         s = await gameState(page);
@@ -2118,7 +2134,7 @@ describe('RAM RUSH: the floating +XP and the boss bar (8c.7)', () => {
         const texts = await page.evaluate(async () => {
             const { createHud } = await import('/game/hud.js');
             const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
-            const fx = { shield: () => '', drone: () => '', sprint: () => '' };
+            const fx = { shield: () => '', drone: () => '', sprint: () => '', magnet: () => '' };
             const h = createHud(ctx, { hudScale: 1 }, { txt: () => ({ fx }) });
             for (let n = 1; n <= 10; n++) { h.floatXp(100, 200, n); h.floats(0.01, 0); }
             return h.floatInfo().map(f => f.text).sort();
@@ -2246,7 +2262,7 @@ describe('RAM RUSH: the sounds', () => {
         await ready(page);
         await page.keyboard.press('KeyM');
         await waitState(page, (s) => s.sound.muted === true, 2000);
-        assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('ramrush-sound'))), { muted: true });
+        assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('ramrush-sound'))), { muted: true, volume: 1 });
         const before = await sound(page);
         await page.keyboard.press('KeyJ');
         await waitState(page, (s) => s.thrown === 1, 2000);
@@ -2328,7 +2344,8 @@ describe('RAM RUSH: obstacles on the road (6, 6c)', () => {
         assert.deepEqual([s.hp, s.obstacleHits], [2, 1]);
         await page.waitForTimeout(1300);                       // his safe time over
         await spawnObstacle(page, 'barrier', 900);
-        await pressWhenNear(page, 'ArrowUp', 20, 400);
+        // (a jump clears it if it starts with the barrier 16 to 42 px ahead: the middle, so a late frame still makes it)
+        await pressWhenNear(page, 'ArrowUp', 30, 400);
         await passed(page);
         s = await gameState(page);
         assert.deepEqual([s.hp, s.obstacleHits], [2, 1], 'jumped clean over it');
@@ -2380,7 +2397,7 @@ describe('RAM RUSH: obstacles on the road (6, 6c)', () => {
         assert.equal(out.low, 0);
     }));
 
-    it('where they come: from 120 m, the kinds of each zone, never closer than 400 px; none while a boss stands; only barriers while a laser is about', () => withPage(DESK, async (page) => {
+    it('where they come: from their first metre (config), the kinds of each zone, never closer than 400 px; none while a boss stands; only barriers while a laser is about', () => withPage(DESK, async (page) => {
         await openGame(page);
         const out = await page.evaluate(async () => {
             const { createObstacles } = await import('/game/obstacles.js');
@@ -2405,7 +2422,7 @@ describe('RAM RUSH: obstacles on the road (6, 6c)', () => {
             };
             const calm = { boss: () => null, justIn: () => false, lasersAbout: () => false, hold() {} };
             return {
-                calm: run(calm, 3), zones: OBSTACLE_SPAWNS.zones, zoneM: SPAWNS.zoneM,
+                calm: run(calm, 3), zones: OBSTACLE_SPAWNS.zones, zoneM: SPAWNS.zoneM, firstM: OBSTACLE_SPAWNS.firstM,
                 boss: run({ ...calm, boss: () => ({}) }, 3).seen.length,
                 // even with the metres between them all but gone, the 400 px rule holds on its own
                 tight: (() => { const was = OBSTACLE_SPAWNS.gapM; OBSTACLE_SPAWNS.gapM = [1, 2]; const r = run(calm, 4); OBSTACLE_SPAWNS.gapM = was; return r; })(),
@@ -2414,7 +2431,7 @@ describe('RAM RUSH: obstacles on the road (6, 6c)', () => {
         });
         const { seen, gapOk } = out.calm;
         assert.ok(seen.length > 15, `${seen.length} of them`);
-        assert.ok(seen[0][0] >= 120, `the first at ${seen[0][0]} m`);
+        assert.ok(seen[0][0] >= out.firstM, `the first at ${seen[0][0]} m`);
         for (const [m, id] of seen) assert.ok(out.zones[Math.min(out.zones.length - 1, Math.floor(m / out.zoneM))].includes(id), `${id} at ${m} m`);
         assert.ok(seen.some(([, id]) => id === 'laserGrid'), 'all kinds come, in the end');
         assert.equal(gapOk, true, 'never closer than 400 px');
@@ -2538,7 +2555,7 @@ describe('RAM RUSH: platforms in the air (6b)', () => {
         assert.ok(log.at(-1).ground && log.at(-1).up === 0);
     }));
 
-    it('where they come: from 300 m, low or high, 3 to 8 pieces, never over an obstacle, and an obstacle keeps off from under one', () => withPage(DESK, async (page) => {
+    it('where they come: from their first metre (config), low or high, 3 to 8 pieces, never over an obstacle, and an obstacle keeps off from under one', () => withPage(DESK, async (page) => {
         await openGame(page);
         const out = await page.evaluate(async () => {
             const { createPlatforms } = await import('/game/platforms.js');
@@ -2569,7 +2586,7 @@ describe('RAM RUSH: platforms in the air (6b)', () => {
             return { seen, bad, pushed, PLATFORMS };
         });
         assert.ok(out.seen.length > 10, `${out.seen.length}`);
-        assert.ok(out.seen[0].m >= 300);
+        assert.ok(out.seen[0].m >= out.PLATFORMS.firstM);
         for (const s of out.seen) {
             assert.ok(out.PLATFORMS.heights.includes(s.h));
             if (!s.b) assert.ok(s.n >= 3 && s.n <= 8, `${s.n} pieces`);
@@ -2629,4 +2646,648 @@ describe('RAM RUSH: power-ups, Overclock CPU (4b)', () => {
         });
         assert.ok(out.road.includes('overclock') && out.drop.includes('overclock'), JSON.stringify(out));
     }));
+});
+
+describe('RAM RUSH: the menu and the difficulty (9)', () => {
+    const focused = (page) => page.evaluate(() => {
+        const a = document.activeElement;
+        return a.dataset.act || a.dataset.level || a.className;
+    });
+
+    it('it opens on its menu (its picture fetched with the game): Start, Leaderboard (soon, and it says so), Exit; nothing runs meanwhile', () => withPage(DESK, async (page) => {
+        await openMenu(page);
+        const files = await gameFiles(page);
+        assert.ok(files.includes('/game/assets/menu.webp'), files.join());
+        assert.equal(await page.locator('.rr-menu .rr-main').isVisible(), true);
+        assert.equal(await focused(page), 'start', 'Start has the focus');
+        assert.equal(await page.evaluate(async () => (await import('/game/main.js')).state()), null, 'no run yet');
+        // the buttons lie on the painted ones, and are big enough for a finger
+        for (const sel of ['.rr-start', '.rr-board', '.rr-exit']) {
+            const b = await page.locator(`.rr-menu ${sel}`).boundingBox();
+            assert.ok(b.width >= 44 && b.height >= 44, `${sel}: ${b.width}x${b.height}`);
+        }
+        assert.equal(await page.locator('.rr-board').getAttribute('aria-disabled'), 'true');
+        await page.locator('.rr-board').click({ force: true });     // (aria-disabled: Playwright would wait for it to enable)
+        assert.match(await page.locator('.rr-note').textContent(), /σύντομα/);
+        // keys in the menu are the menu's: J throws nothing, the game does not start
+        await page.keyboard.press('KeyJ');
+        assert.equal(await page.evaluate(async () => (await import('/game/main.js')).state()), null);
+        // and Space presses the button in focus (the game does not take it for a jump)
+        await page.locator('.rr-start').focus();
+        await page.keyboard.press('Space');
+        assert.equal(await page.locator('.rr-levels').isVisible(), true, 'Space on Start: the levels');
+        assert.deepEqual(page.problems, []);
+    }));
+
+    it('by keys: arrows move between the buttons, Enter on Start shows the levels (the last chosen in focus), Esc back, Esc again out to the prompt', () => withPage(DESK, async (page) => {
+        await openMenu(page);
+        await page.keyboard.press('ArrowRight');
+        assert.equal(await focused(page), 'board');
+        await page.keyboard.press('ArrowRight');
+        assert.equal(await focused(page), 'exit');
+        await page.keyboard.press('ArrowRight');
+        assert.equal(await focused(page), 'start', 'round again');
+        await page.keyboard.press('Enter');
+        assert.equal(await page.locator('.rr-levels').isVisible(), true);
+        assert.equal(await focused(page), 'medium');
+        await page.keyboard.press('ArrowDown');
+        assert.equal(await focused(page), 'hard');
+        await page.keyboard.press('Escape');
+        assert.equal(await page.locator('.rr-main').isVisible(), true, 'back to the menu');
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !document.getElementById('rr-overlay'));
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'cli-input', 'at the prompt');
+    }));
+
+    it('Exit leaves for the prompt; a level chosen starts the run with it', () => withPage(DESK, async (page) => {
+        await openMenu(page);
+        await page.locator('.rr-exit').click();
+        await page.waitForFunction(() => !document.getElementById('rr-overlay'));
+        await openMenu(page);
+        await page.locator('.rr-start').click();
+        await page.locator('.rr-level[data-level="hard"]').click();
+        await waitState(page, (s) => s.mode === 'play' && s.difficulty === 'hard' && s.distance > 0, 3000);
+        assert.equal(await page.locator('.rr-menu').isVisible(), false);
+    }));
+
+    it('the levels are presets over the same game: HARD and DON\'T EVEN TRY IT run faster, enemies tougher and all attacking, the boss sooner, fewer drops, more XP, and one heart on the last; no warning gets shorter', () => withPage(DESK, async (page) => {
+        await openMenu(page);
+        const out = await page.evaluate(async () => {
+            const cfg = await import('/game/config.js');
+            const { createEnemies } = await import('/game/enemies.js');
+            const { createHero } = await import('/game/hero.js');
+            const { createProgression } = await import('/game/progression.js');
+            const frames = await (await fetch('/game/assets/enemies.json')).json();
+            const res = {};
+            for (const id of ['medium', 'hard', 'insane']) {
+                cfg.setLevel(id);
+                const e = createEnemies(null, frames, { rng: () => 0.99 });
+                e.natural = false;
+                e.spawn('blueRunner', 900);
+                const runner = e.list()[0];
+                // a Spy Drone's warning: how long it lasts on this level
+                const d = createEnemies(null, frames);
+                d.natural = false;
+                d.spawn('spyDrone', 700, true);
+                const link = { box: { x: 200, y: 342, w: 52, h: 118 }, hit: () => false };
+                let warn = 0;
+                for (let k = 0; k < 400; k++) { d.update(1 / 60, 0, 0, link, null, null); if (d.list()[0] && d.list()[0].state === 'telegraph') warn += 1 / 60; }
+                res[id] = { start: cfg.difficulty(0).speed, end: cfg.difficulty(5000).speed, hp: runner.hp, attacks: runner.attacks,
+                    boss: e.bossAtM, hearts: createHero(null, {}).hp, xp: createProgression().fromRun(10, 100), warn: Math.round(warn * 10) / 10 };
+            }
+            cfg.setLevel('medium');
+            return res;
+        });
+        const { medium: m, hard: h, insane: x } = out;
+        assert.deepEqual([m.start, m.end, m.hp, m.attacks, m.boss, m.hearts], [300, 450, 2, false, 1000, 3], 'MEDIUM is the game as it was');
+        assert.ok(h.start > m.start && x.start > h.start && x.end > h.end, 'faster');
+        assert.ok(h.hp > m.hp && x.hp > h.hp, 'tougher');
+        assert.deepEqual([h.attacks, x.attacks], [true, true], 'all attack (a die that would have said no)');
+        assert.ok(h.boss < m.boss && x.boss < h.boss, 'the boss sooner');
+        assert.deepEqual([h.hearts, x.hearts], [3, 1]);
+        assert.ok(h.xp > m.xp && x.xp > h.xp, 'more XP');
+        assert.ok(m.warn >= 0.5 && h.warn === m.warn && x.warn === m.warn, `the warning stays: ${m.warn} / ${h.warn} / ${x.warn} s`);
+    }));
+
+    it('on DON\'T EVEN TRY IT: one heart in the HUD and the level written under the XP bar; game over says it, and a Menu button leads back to choose again', () => withPage(DESK, async (page) => {
+        await openGame(page, 'insane');
+        let s = await gameState(page);
+        assert.deepEqual([s.difficulty, s.maxHp, s.hp], ['insane', 1, 1]);
+        await page.evaluate(async () => (await import('/game/main.js')).testHp(0));
+        await waitState(page, (s) => s.over === true, 2000);
+        assert.equal(await page.locator('.rr-tomenu').isVisible(), true);
+        await page.locator('.rr-tomenu').click();
+        assert.equal(await page.locator('.rr-main').isVisible(), true);
+        s = await gameState(page);
+        assert.equal(s.mode, 'menu');
+        assert.equal(s.sound.music, false, 'the music stops in the menu');
+    }));
+
+    it('records are kept apart for each level; records from before the levels count as MEDIUM\'s; the levels screen shows each', () => withPage({ ...DESK, storage: { 'ramrush-records': JSON.stringify({ score: 70, level: 2, distance: 400 }) } }, async (page) => {
+        await openGame(page, 'hard');
+        await page.evaluate(async () => { const m = await import('/game/main.js'); m.testXp(5); m.testHp(0); });
+        await waitState(page, (s) => s.over === true, 2000);
+        const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('ramrush-records')));
+        assert.deepEqual(stored.medium, { score: 70, level: 2, distance: 400 }, 'the old ones: MEDIUM\'s, untouched');
+        assert.ok(stored.hard && stored.hard.level >= 1, JSON.stringify(stored));
+        assert.deepEqual(stored.insane, { score: 0, level: 0, distance: 0 });
+        await page.locator('.rr-tomenu').click();
+        await page.locator('.rr-start').click();
+        assert.match(await page.locator('.rr-level[data-level="medium"] small').textContent(), /70 · 400 m/);
+        assert.match(await page.locator('.rr-level[data-level="insane"] small').textContent(), /κανένα/);
+    }));
+
+    it('the volume slider sets the sound and is remembered on this device', () => withPage(DESK, async (page) => {
+        await openMenu(page);
+        await page.locator('.rr-vol input').fill('40');
+        const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('ramrush-sound')));
+        assert.deepEqual(kept, { muted: false, volume: 0.4 });
+        await startRun(page);
+        assert.ok(Math.abs((await gameState(page)).sound.gain - 0.4) < 0.001);
+        await page.keyboard.press('Escape');
+        await openMenu(page);
+        assert.equal(await page.locator('.rr-vol input').inputValue(), '40');
+    }));
+
+    it('a phone held upright: the menu waits under the request to turn; sideways, there it is', () => withPage({ width: 390, height: 844, mobile: true }, async (page) => {
+        await openMenu(page);
+        await page.waitForFunction(() => document.querySelector('.rr-menu').hidden === true, null, { timeout: 3000 });
+        await page.setViewportSize({ width: 844, height: 390 });
+        await page.locator('.rr-menu .rr-main').waitFor({ state: 'visible', timeout: 3000 });
+        const b = await page.locator('.rr-start').boundingBox();
+        assert.ok(b.width >= 44 && b.height >= 44, `${b.width}x${b.height}`);
+        await page.locator('.rr-start').tap();
+        await page.locator('.rr-level[data-level="medium"]').tap();
+        await waitState(page, (s) => s.mode === 'play' && s.distance > 0, 3000);
+    }));
+});
+
+describe('RAM RUSH: a faster pace, still fair (asked 2026-11-27)', () => {
+    it('obstacles come close together, yet never closer than a second of road at the speed then (room to land from a jump), even on the fastest level', () => withPage(DESK, async (page) => {
+        await openMenu(page);
+        const out = await page.evaluate(async () => {
+            const cfg = await import('/game/config.js');
+            const { createObstacles } = await import('/game/obstacles.js');
+            const frames = await (await fetch('/game/assets/obstacles.json')).json();
+            const res = {};
+            for (const id of ['medium', 'insane']) {
+                cfg.setLevel(id);
+                let seed = 6; const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+                const o = createObstacles(null, frames, { rng });
+                const calm = { boss: () => null, justIn: () => false, lasersAbout: () => false, hold() {} };
+                let m = 0, worst = Infinity, n = 0;
+                const spawn = o.spawn;
+                o.spawn = (kind, x) => {
+                    const before = o.list();
+                    if (before.length) {
+                        const right = Math.max(...before.map(b => b.x + b.w));
+                        worst = Math.min(worst, (1000 - right) / cfg.difficulty(m).speed);
+                    }
+                    n++;
+                    return spawn(kind, x);
+                };
+                for (; m < 3000;) { const sp = cfg.difficulty(m).speed / 60; m += sp / cfg.PX_PER_M; o.update(1 / 60, sp, m, null, calm); }
+                res[id] = { n, worst };
+            }
+            cfg.setLevel('medium');
+            return res;
+        });
+        assert.ok(out.medium.n > 50, `${out.medium.n} obstacles in 3 km`);
+        for (const [id, r] of Object.entries(out)) assert.ok(r.worst >= 0.99, `${id}: the closest was ${r.worst.toFixed(2)} s of road after the last`);
+    }));
+});
+
+describe('RAM RUSH: coins (6b), and PSU Surge (4b)', () => {
+    const coinsRow = (page, x, n, h) => page.evaluate(async ([x, n, h]) => (await import('/game/main.js')).testCoins(x, n, h), [x, n, h]);
+
+    it('running through a row takes each: the count and the XP rise, each rings, and the HUD shows metres and coins', () => withPage(DESK, async (page) => {
+        await openSettled(page);
+        assert.equal(await coinsRow(page, 420, 5, 40), 5);
+        await waitState(page, (s) => s.coins === 5, 4000);
+        const s = await gameState(page);
+        assert.equal(s.coinXp, 5);
+        assert.equal(s.sound.asked.coin, 5);
+        assert.equal(s.hearts.stats.c, 5);
+        assert.equal(s.hearts.stats.m, Math.floor(s.distance / 30));
+    }));
+
+    it('a high row is out of reach running; a jump takes it', () => withPage(DESK, async (page) => {
+        await openSettled(page);
+        await coinsRow(page, 600, 4, 150);
+        await waitState(page, (s) => s.coinList.length === 0, 4000);
+        assert.equal((await gameState(page)).coins, 0, 'ran under them');
+        await coinsRow(page, 700, 4, 150);
+        await page.evaluate(async () => {
+            const m = await import('/game/main.js');
+            for (const t0 = performance.now(); performance.now() - t0 < 4000;) {
+                const s = m.state(), c = s.coinList[0];
+                if (c && c.x < s.hero.box.x + 170) break;
+                await new Promise(r => requestAnimationFrame(r));
+            }
+            window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowUp', bubbles: true }));
+            await new Promise(r => setTimeout(r, 380));
+            window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowUp', bubbles: true }));
+        });
+        await waitState(page, (s) => s.coinList.length === 0, 4000);
+        assert.ok((await gameState(page)).coins >= 2, 'jumped for them');
+    }));
+
+    it('they come by themselves: an arc over each barrier (highest over its middle), a row over each platform, rows of their own; never where an obstacle hurts', () => withPage(DESK, async (page) => {
+        await openMenu(page);
+        const out = await page.evaluate(async () => {
+            const { createCoins } = await import('/game/coins.js');
+            const { createObstacles } = await import('/game/obstacles.js');
+            const { createPlatforms } = await import('/game/platforms.js');
+            const { COINS, PX_PER_M } = await import('/game/config.js');
+            const art = await (await fetch('/game/assets/obstacles.json')).json();
+            let seed = 8; const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+            const o = createObstacles(null, art, { rng }), p = createPlatforms(null, art, { rng }), c = createCoins({ rng });
+            const calm = { boss: () => null, justIn: () => false, lasersAbout: () => false, hold() {} };
+            let bad = 0, arcs = 0, overPlatform = 0, frames = 0, most = 0;
+            for (let m = 0; m < 2500; m += 5 / PX_PER_M) {
+                p.update(1 / 60, 5, m, o);
+                o.update(1 / 60, 5, m, null, calm);
+                c.update(1 / 60, 5, m, null, p, o, 0);
+                frames++;
+                const coins = c.list(); most = Math.max(most, coins.length);
+                // on the screen, a coin inside an obstacle's hurting part (with its radius) is a lure
+                for (const k of coins) if (k.x < 960) for (const ob of o.list()) {
+                    const b = ob.hazard;
+                    if (k.x + COINS.radius > b.x && k.x - COINS.radius < b.x + b.w && k.y + COINS.radius > b.y && k.y - COINS.radius < b.y + b.h) bad++;
+                }
+                // a barrier on the screen with coins over its middle, highest there
+                for (const ob of o.list()) if (ob.id === 'barrier' && ob.x < 700 && ob.x > 300) {
+                    const mid = ob.x + ob.w / 2, over = coins.filter(k => Math.abs(k.x - mid) < 140);
+                    if (over.length >= 5) {
+                        const top = over.reduce((a, k) => (k.y < a.y ? k : a)), low = Math.max(...over.map(k => k.y));
+                        if (Math.abs(top.x - mid) < 30 && low - top.y > 80) arcs++;     // a real curve, its peak over the middle
+                    }
+                }
+                for (const pl of p.list()) if (coins.some(k => k.x > pl.x && k.x < pl.x + pl.w && Math.abs(k.y - (pl.top - COINS.over)) < 1)) overPlatform++;
+            }
+            return { bad, arcs, overPlatform, most, total: c.count };
+        });
+        assert.equal(out.bad, 0, 'never a coin where an obstacle hurts');
+        assert.ok(out.arcs > 0, 'arcs over barriers');
+        assert.ok(out.overPlatform > 0, 'rows over platforms');
+        assert.ok(out.most > 10 && out.most <= 40, `${out.most} on the road at most`);
+    }));
+
+    it('PSU Surge: for 10 s the coins within reach fly to him, out-of-reach ones too, and each gives double XP', () => withPage(DESK, async (page) => {
+        await openSettled(page);
+        await page.evaluate(async () => (await import('/game/main.js')).testSpawnPickup('psu', 260, 400));
+        await waitState(page, (s) => s.powerups.some(p => p.id === 'psu'), 3000);
+        await coinsRow(page, 520, 4, 175);                    // over his head: he never jumps
+        await waitState(page, (s) => s.coins === 4, 4000);
+        const s = await gameState(page);
+        assert.equal(s.coinXp, 8, 'XP ×2');
+        assert.equal(s.hero.onGround, true);
+    }));
+});
+
+describe('RAM RUSH: one style for the hero in the air (noticed 2026-11-27)', () => {
+    it('jumping, boosting, falling, landing and the slide are drawn in the run\'s style (their own frames, feet where his feet are)', () => withPage(DESK, async (page) => {
+        await openSettled(page);
+        await startRec(page);
+        await page.keyboard.down('ArrowUp'); await page.waitForTimeout(300); await page.keyboard.up('ArrowUp');
+        await page.keyboard.press('ArrowUp');
+        await page.waitForTimeout(1300);
+        await page.keyboard.press('ArrowDown');
+        await page.waitForTimeout(300);
+        const rec = await stopRec(page);
+        const frames = await page.evaluate(async () => (await (await fetch('/game/assets/sprites.json')).json()));
+        const by = (f) => [...new Set(rec.filter(f).map(s => s.hero.art))].sort();
+        assert.deepEqual(by(s => s.hero.frame === 'jump' && s.hero.vy < 0), ['jump'], 'going up');
+        assert.deepEqual(by(s => s.hero.frame === 'jump' && s.hero.vy > 0), ['fall'], 'coming down');
+        assert.deepEqual(by(s => s.hero.frame === 'boost'), ['boost']);
+        assert.deepEqual(by(s => s.hero.frame === 'land'), ['land']);
+        assert.deepEqual(by(s => s.hero.frame === 'slide'), ['slide', 'slideIn']);
+        for (const s of rec.filter(s => !s.hero.onGround)) assert.ok(Math.abs(s.hero.lift - frames[s.hero.art].feet * 0.66) < 0.01, JSON.stringify(s.hero));
+        assert.ok(rec.filter(s => s.hero.onGround).every(s => s.hero.lift === 0), 'on the road: as drawn');
+    }));
+});
+
+describe('RAM RUSH: Spy Drones from above (asked 2026-11-27)', () => {
+    it('one drops in from the top: off the screen at first, it comes down where it is on the screen, and only once at its height does it warn (still 0.7 s)', () => withPage(DESK, async (page) => {
+        await openMenu(page);
+        const out = await page.evaluate(async () => {
+            const { createEnemies } = await import('/game/enemies.js');
+            const frames = await (await fetch('/game/assets/enemies.json')).json();
+            const e = createEnemies(null, frames);
+            e.natural = false;
+            e.spawn('spyDrone', 700, true, true);
+            const hero = { box: { x: 204, y: 342, w: 52, h: 118 }, hit: () => true };
+            const log = [];
+            for (let k = 0; k < 200; k++) { e.update(1 / 60, 5, 0, hero, null, null); const d = e.list()[0]; if (d) log.push({ x: d.x, y: d.y, h: d.h, state: d.state, descend: d.descend }); }
+            return log;
+        });
+        assert.ok(out[0].y < 0, `starts over the top: y ${out[0].y}`);
+        const down = out.findIndex(l => !l.descend);
+        assert.ok(down > 10, 'it takes a visible while to come down');
+        assert.ok(out.slice(0, down).every(l => l.state === 'patrol' && Math.abs(l.x - 700) < 0.5), 'holding its place, no warning yet');
+        assert.ok(out.slice(0, down).every((l, i, a) => i === 0 || l.h < a[i - 1].h), 'coming down all the way');
+        const warn = out.filter(l => l.state === 'telegraph').length / 60;
+        assert.ok(out.findIndex(l => l.state === 'telegraph') >= down, 'the warning only after');
+        assert.ok(Math.abs(warn - 0.7) < 0.04, `the warning lasts ${warn.toFixed(2)} s`);
+    }));
+
+    it('by themselves, about half drop in from above, ahead of the hero; the rest come from the right', () => withPage(DESK, async (page) => {
+        await openMenu(page);
+        const out = await page.evaluate(async () => {
+            const { createEnemies } = await import('/game/enemies.js');
+            const frames = await (await fetch('/game/assets/enemies.json')).json();
+            let seed = 13; const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+            const e = createEnemies(null, frames, { rng });
+            e.bossAtM = Infinity;
+            const hero = { box: { x: 204, y: 342, w: 52, h: 118 }, hit: () => false };
+            const drones = [];
+            const spawn = e.spawn;
+            e.spawn = (id, x, a, above) => { if (id === 'spyDrone') drones.push({ x, above }); return spawn(id, x, a, above); };
+            for (let m = 500; m < 4000; m++) { e.update(0.016, 2000, m, hero, null, null); for (const s of e.list()) if (s.x < 900 && !s.descend) e.list(); }
+            return drones;
+        });
+        const above = out.filter(d => d.above);
+        assert.ok(out.length > 10, `${out.length} drones`);
+        assert.ok(above.length > out.length * 0.25 && above.length < out.length * 0.75, `${above.length} of ${out.length} from above`);
+        assert.ok(above.every(d => d.x >= 230 + 420 && d.x <= 230 + 540), 'ahead of him, on the screen');
+        assert.ok(out.filter(d => !d.above).every(d => d.x > 960), 'the rest from the right');
+    }));
+
+    it('in the game: one dropping in can be shot down on its way', () => withPage(DESK, async (page) => {
+        await openSettled(page);
+        await page.evaluate(async () => (await import('/game/main.js')).testSpawnEnemy('spyDrone', 640, { attack: true, above: true }));
+        await waitState(page, (s) => s.enemies[0] && s.enemies[0].y > 0, 3000);
+        // a click where it will be (it keeps coming down while the RAM flies), again until one lands
+        for (let k = 0; k < 6 && (await gameState(page)).killed === 0; k++) {
+            const at = await page.evaluate(async () => {
+                const s = (await import('/game/main.js')).state(), d = s.enemies[0];
+                const r = document.querySelector('.rr-canvas').getBoundingClientRect(), u = r.width / 960;
+                if (!d) return null;
+                const y = d.descend ? d.box.y + d.box.h / 2 + 140 : d.box.y + d.box.h / 2;
+                return [r.left + (d.box.x + d.box.w / 2) * u, r.top + Math.min(y, 300) * u];
+            });
+            if (at) await page.mouse.click(at[0], at[1]);
+            await page.waitForTimeout(350);
+        }
+        assert.equal((await gameState(page)).killed, 1);
+    }));
+});
+
+describe('RAM RUSH: the Orange Bot, more to do with it (asked 2026-11-27)', () => {
+    // An Orange Bot that attacks at x 640 (the hero at 230) and a second, calm one behind it at x 900
+    const bowlRun = (page, hitIt) => page.evaluate(async (hitIt) => {
+        const { createEnemies } = await import('/game/enemies.js');
+        const frames = await (await fetch('/game/assets/enemies.json')).json();
+        const e = createEnemies(null, frames, { rng: () => 0 });
+        e.natural = false;
+        e.spawn('orangeBot', 700, true);
+        e.spawn('orangeBot', 980, false);
+        let hurt = 0, knocked = false;
+        const hero = { box: { x: 204, y: 342, w: 52, h: 118 }, hit: () => { hurt++; return true; } };
+        const log = [];
+        for (let k = 0; k < 400; k++) {
+            const a = e.list().find(s => s.attacks !== false && s.x < 960) || e.list()[0];
+            // a RAM, once, on the ball while it rolls low
+            let rams = null;
+            if (hitIt && !knocked && a && a.state === 'attack' && a.h < 20 && a.x < 600) {
+                const ab = a.box;
+                rams = { hit: (b) => (Math.abs(b.x - ab.x) < 40 && Math.abs(b.y - ab.y) < 40 ? 1 : 0), deflect: () => null };
+                knocked = true;
+            }
+            e.update(1 / 60, 5, 0, hero, rams, null);
+            log.push(e.list().map(s => ({ x: Math.round(s.x), state: s.state, bowling: s.bowling, dying: s.dying > 0 })));
+        }
+        return { log, hurt, killed: e.killed, strikes: e.strikes, knocked };
+    }, hitIt);
+
+    it('a RAM on the ball while it rolls low sends it back: it rolls right through the bot behind it (both beaten), and never hurts the hero', () => withPage(DESK, async (page) => {
+        await openMenu(page);
+        const r = await bowlRun(page, true);
+        assert.equal(r.knocked, true, 'it was hit as it rolled');
+        const k = r.log.findIndex(f => f.some(s => s.bowling));
+        assert.ok(k > 0, 'bowling');
+        const b0 = r.log[k].find(s => s.bowling).x, later = r.log[k + 10].find(s => s.bowling);
+        assert.ok(later && later.x > b0 + 60, 'it rolls to the right');
+        assert.deepEqual([r.killed, r.strikes, r.hurt], [2, 1, 0], 'both beaten, the hero untouched');
+    }));
+
+    it('falling onto it while curled up crushes it, and he bounces up with his double jump back; landing on a walking one still hurts', () => withPage(DESK, async (page) => {
+        await openMenu(page);
+        const out = await page.evaluate(async () => {
+            const { createEnemies } = await import('/game/enemies.js');
+            const frames = await (await fetch('/game/assets/enemies.json')).json();
+            const run = (attack, falling) => {
+                const e = createEnemies(null, frames, { rng: () => 0 });
+                e.natural = false;
+                e.spawn('orangeBot', 760, attack);
+                const far = { box: { x: 204, y: 342, w: 52, h: 118 }, hit: () => false };
+                for (let k = 0; k < 6; k++) e.update(1 / 60, 0, 0, far, null, null);     // it curls up (in range)
+                const b = e.list()[0].box;
+                let hurt = 0, bounce = 0;
+                const hero = { box: { x: b.x + 4, y: b.y + 12 - 118, w: 52, h: 118 }, falling, hit: () => { hurt++; return true; }, bounce: (v) => { bounce = v; } };
+                e.update(1 / 60, 0, 0, hero, null, null);
+                return { state: e.list()[0].state, dying: e.list()[0].dying > 0, hurt, bounce, stomps: e.stomps };
+            };
+            return { curled: run(true, true), rising: run(true, false), walking: run(false, true) };
+        });
+        assert.equal(out.curled.state, 'telegraph', 'it was curled up');
+        assert.deepEqual([out.curled.dying, out.curled.hurt, out.curled.stomps], [true, 0, 1], 'crushed, no harm to him');
+        assert.ok(out.curled.bounce > 500, 'he bounces');
+        assert.deepEqual([out.rising.dying, out.rising.hurt], [false, 1], 'going up into it: it hurts');
+        assert.deepEqual([out.walking.dying, out.walking.hurt], [false, 1], 'a walking one: it hurts');
+    }));
+
+});
+
+describe('RAM RUSH: weight and speed (step 10)', () => {
+    it('no canvas shadow, and no gradient made per frame: glows are made once (glow.js) and only copied after', async () => {
+        const { readFileSync, readdirSync } = await import('node:fs');
+        const dir = new URL('../game/', import.meta.url);
+        for (const f of readdirSync(dir).filter(f => f.endsWith('.js'))) {
+            const src = readFileSync(new URL(f, dir), 'utf8').split(/\r?\n/).filter(l => !l.trim().startsWith('//')).join('\n');
+            assert.ok(!/shadowBlur\s*=/.test(src), `${f} sets a shadow`);
+            const grads = (src.match(/create(Radial|Linear)Gradient\(/g) || []).length;
+            // allowed: glow.js (its sprites), powerups.js (the bubble, once), main.js (the sky, once)
+            const ok = { 'glow.js': 1, 'powerups.js': 1, 'main.js': 1 }[f] || 0;
+            assert.ok(grads <= ok, `${f}: ${grads} gradients`);
+        }
+    });
+
+    it('it weighs under 1 MB to fetch (the budget, agreed 2026-11-30) (the art at the size it is seen); the sheets travel at their PACKED size, as the packing tool makes them', () => withPage(DESK, async (page) => {
+        await openGame(page);
+        await page.waitForTimeout(500);
+        const out = await page.evaluate(async () => {
+            const { PACKED } = await import('/game/config.js');
+            const bytes = performance.getEntriesByType('resource').filter(r => new URL(r.name).pathname.startsWith('/game/')).reduce((a, r) => a + r.encodedBodySize, 0);
+            const sizes = {};
+            for (const name of Object.keys(PACKED)) {
+                const map = await (await fetch(`/game/assets/${name}.json`)).json();
+                const img = new Image(); img.src = `/game/assets/${name}.webp`; await img.decode();
+                const full = Math.max(...Object.values(map).map(f => f.x + f.w));
+                sizes[name] = { got: img.width, want: full * PACKED[name] };
+            }
+            return { bytes, sizes, PACKED };
+        });
+        assert.ok(out.bytes < 1024 * 1024, `${Math.round(out.bytes / 1024)} KB`);
+        for (const [n, s] of Object.entries(out.sizes)) assert.ok(Math.abs(s.got - s.want) < 6, `${n}: ${s.got} px, its map says ${s.want}`);
+        const { readFileSync } = await import('node:fs');
+        const tool = readFileSync(new URL('./tools/pack-web.py', import.meta.url), 'utf8');
+        const m = tool.match(/PACKED = (\{[^}]*\})/);
+        assert.deepEqual(JSON.parse(m[1].replace(/'/g, '"')), out.PACKED, 'the tool and config.js agree');
+    }));
+});
+
+describe('RAM RUSH: one music at a time (asked 2026-11-30)', () => {
+    const playing = (page) => page.evaluate(() => !window.codexMusic.paused);
+
+    it("the site's music, if the visitor had it on, pauses while the game is open (only the game's music plays) and comes back as it closes", () => withPage({ ...DESK, storage: { codex_audio: 'true', codex_daynight: 'day' } }, async (page) => {
+        await page.mouse.click(700, 860);                       // a first tap: the browser lets music start
+        await page.waitForFunction(() => !window.codexMusic.paused);
+        await openGame(page);
+        assert.equal(await playing(page), false, "the site's music waits");
+        assert.equal((await gameState(page)).sound.music, true, "the game's plays");
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !window.codexMusic.paused, null, { timeout: 3000 });
+    }));
+
+    it("the site's sound is off unless turned on: then the game opens and closes without starting it", () => withPage(DESK, async (page) => {
+        await page.mouse.click(700, 860);
+        await openGame(page);
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(300);
+        assert.equal(await playing(page), false);
+        assert.equal(await page.evaluate(() => localStorage.getItem('codex_audio')), null, 'never turned on by itself');
+    }));
+});
+
+// The leaderboard (decided 2026-11-30): a ticket as a run starts, its score once at GAME OVER, against the
+// backend's /api/ramrush (codex-backend src/routes/ramrush.js). Answered here by a fake, never the real API.
+describe('RAM RUSH: the leaderboard', () => {
+    const API = 'https://codex-backend-9kij.onrender.com/api';
+    // answers: { run, score, board } → (body) => [status, json] or a promise of it, or 'abort'
+    async function fakeBoard(page, answers = {}) {
+        const log = [];
+        await page.route(u => u.href.startsWith(`${API}/ramrush/`), async (route) => {
+            const req = route.request(), url = new URL(req.url()), what = url.pathname.split('/').pop();
+            const body = req.postData() ? JSON.parse(req.postData()) : null;
+            log.push({ what, method: req.method(), body, query: url.search, auth: req.headers()['authorization'] || '' });
+            const fn = answers[what];
+            if (fn === 'abort') return route.abort();
+            const [status, json] = fn ? await fn(body) : [404, { error: 'none' }];
+            await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(json) });
+        });
+        return log;
+    }
+    const die = (page) => page.evaluate(async () => (await import('/game/main.js')).testHp(0));
+    const ranked = { run: () => [200, { runId: 'a'.repeat(24) }], score: () => [200, { best: true, level: 'hard', me: { rank: 3, score: 45, distance: 610 } }] };
+
+    it('the menu asks for the board as it opens: a sleeping server wakes before the first run', () => withPage(DESK, async (page) => {
+        const log = await fakeBoard(page);
+        await openMenu(page);
+        for (let k = 0; k < 50 && !log.some(l => l.what === 'board'); k++) await page.waitForTimeout(20);
+        assert.deepEqual(log.map(l => [l.what, l.method, l.query]), [['board', 'GET', '?level=medium']]);
+    }));
+
+    it('a guest plays the same: no ticket, nothing sent, and GAME OVER says how to get on it', () => withPage(DESK, async (page) => {
+        const log = await fakeBoard(page, ranked);
+        await openGame(page);
+        await die(page);
+        await waitState(page, (s) => s.over === true && !!s.board && s.board.state === 'guest', 2000);
+        assert.deepEqual(log.filter(l => l.method === 'POST'), []);
+        assert.equal((await gameState(page)).boardLine, 'Συνδέσου για να μπεις στο leaderboard');
+    }));
+
+    it('signed in: a ticket for the level as the run starts, the run sent once against it, and the place shown', () => withPage({ ...DESK, member: true }, async (page) => {
+        const log = await fakeBoard(page, ranked);
+        await openGame(page);   // MEDIUM: on HARD every enemy attacks, and the Orange Bot's ball turns RAMs away
+        await page.evaluate(async () => (await import('/game/main.js')).testQuiet());
+        await settle(page);
+        // one enemy down, so the kills sent are not just a zero
+        await spawnEnemy(page, 'orangeBot', 760);
+        for (const end = Date.now() + 6000; Date.now() < end && (await gameState(page)).killed < 1;) {
+            await page.keyboard.press('KeyJ');
+            await page.waitForTimeout(450);
+        }
+        await page.evaluate(async () => (await import('/game/main.js')).testWarp(610));
+        await die(page);
+        await waitState(page, (s) => !!s.board && s.board.state === 'ranked', 3000);
+        const s = await gameState(page);
+        const posts = log.filter(l => l.method === 'POST');
+        assert.deepEqual(posts.map(l => l.what), ['run', 'score']);
+        assert.deepEqual(posts[0].body, { level: 'medium' });
+        assert.equal(posts[0].auth, 'Bearer member-token');
+        assert.ok(posts[1].body.distance >= 610, JSON.stringify(posts[1].body));
+        assert.ok(posts[1].body.kills >= 1 && posts[1].body.score >= 10, JSON.stringify(posts[1].body));
+        assert.deepEqual(posts[1].body, { runId: 'a'.repeat(24), score: s.score, distance: Math.floor(s.distance / 30), kills: s.killed });
+        assert.equal(s.boardLine, 'Leaderboard: #3 · νέο καλύτερό σου!');
+    }));
+
+    it('the GAME OVER screen is drawn again when the answer comes: the line shows on the canvas', () => withPage({ ...DESK, member: true }, async (page) => {
+        let release;
+        const late = new Promise(r => { release = r; });
+        await fakeBoard(page, { run: ranked.run, score: async () => { await late; return ranked.score(); } });
+        await openGame(page);
+        await die(page);
+        await waitState(page, (s) => s.over === true && !!s.board && s.board.state === 'sending', 3000);
+        // the lime of a new best, in the band of that line (y 336 of 540), only once the answer is in
+        const lime = () => page.evaluate(() => {
+            const c = document.querySelector('.rr-canvas'), d = c.getContext('2d').getImageData(280, 322, 400, 20).data;
+            let n = 0;
+            for (let i = 0; i < d.length; i += 4) if (d[i + 1] > 200 && d[i] > 130 && d[i] < 190 && d[i + 2] < 90) n++;
+            return n;
+        });
+        assert.equal(await lime(), 0);
+        release();
+        await waitState(page, (s) => !!s.board && s.board.state === 'ranked', 3000);
+        await page.waitForTimeout(100);
+        assert.ok(await lime() > 30, 'the line is drawn');
+    }));
+
+    for (const [name, answers, state, line] of [
+        ['a server that is down', { run: 'abort' }, 'offline', 'Leaderboard: δεν στάλθηκε (χωρίς σύνδεση)'],
+        ['a refused score', { run: ranked.run, score: () => [422, { code: 'IMPLAUSIBLE' }] }, 'refused', 'Leaderboard: αυτό το σκορ δεν μετρήθηκε'],
+        ['an unverified email', { run: () => [403, { code: 'EMAIL_NOT_VERIFIED' }] }, 'unverified', 'Επιβεβαίωσε το email σου για να μπεις στο leaderboard'],
+        ['a session that has ended', { run: () => [401, { error: 'expired' }] }, 'guest', 'Συνδέσου για να μπεις στο leaderboard']
+    ]) {
+        it(`${name}: said plainly at GAME OVER, and a new run starts as always`, () => withPage({ ...DESK, member: true }, async (page) => {
+            const log = await fakeBoard(page, answers);
+            const level = state === 'unverified' ? 'insane' : 'medium';
+            await openGame(page, level);
+            await die(page);
+            // (waitState sends its test as text: it cannot see this loop's state)
+            let s = null;
+            for (const end = Date.now() + 3000; Date.now() < end; await page.waitForTimeout(30)) { s = await gameState(page); if (s.board && s.board.state === state) break; }
+            assert.equal(s.board && s.board.state, state);
+            assert.equal(s.boardLine, line);
+            if (state !== 'refused') assert.deepEqual(log.filter(l => l.method === 'POST').map(l => l.what), ['run'], 'no score without a ticket');
+            assert.deepEqual(log.find(l => l.what === 'run').body, { level }, 'the ticket is for the level played');
+            await page.waitForTimeout(800);
+            await page.keyboard.press('Space');
+            await waitState(page, (s) => s.over === false && s.board === null, 2000);
+        }));
+    }
+
+    it('an answer that comes after a new run has started is not shown on it', () => withPage({ ...DESK, member: true }, async (page) => {
+        let release;
+        const late = new Promise(r => { release = r; });
+        await fakeBoard(page, { run: ranked.run, score: async () => { await late; return ranked.score(); } });
+        await openGame(page);
+        await die(page);
+        await waitState(page, (s) => s.over === true && !!s.board && s.board.state === 'sending', 3000);
+        await page.waitForTimeout(800);
+        await page.keyboard.press('Space');
+        await waitState(page, (s) => s.over === false, 2000);
+        release();
+        await page.waitForTimeout(300);
+        assert.equal((await gameState(page)).board, null);
+    }));
+});
+
+// The server refuses a score no run could reach (codex-backend src/lib/ramrush.js LIMITS). Those limits copy
+// the game's numbers: if the game gets faster or its enemies denser or richer, a real player would be
+// refused. This fails first, so the server's limits are raised together with the game.
+describe('RAM RUSH: the game stays within what the leaderboard server accepts', () => {
+    const SERVER = { metresPerSecond: 30, metresPerKill: 10, enemyScore: 25, bossScore: 200, bossEveryM: 600 };
+    it('top speed, enemy spacing, points and boss spacing are all inside the server limits', async () => {
+        const c = await import('../game/config.js');
+        const top = Math.max(...Object.values(c.LEVELS).map(L => L.speed[1]), c.DIFFICULTY.speed[1]);
+        const sprint = Math.max(1, ...Object.values(c.POWERUPS).map(p => p.sprint || 1));
+        assert.ok(top * sprint / c.PX_PER_M <= SERVER.metresPerSecond, `${top * sprint / c.PX_PER_M} m/s`);
+        const gap = c.SPAWNS.gapM[0] * c.DIFFICULTY.gapScale[1] * Math.min(...Object.values(c.LEVELS).map(L => L.gap));
+        assert.ok(gap >= SERVER.metresPerKill, `${gap} m between enemies`);
+        const kinds = Object.values(c.ENEMIES);
+        const rich = kinds.filter(e => e.score > SERVER.enemyScore);
+        assert.ok(rich.length <= 1, 'only the boss is worth more than 25');
+        assert.ok(rich.every(e => e.score <= SERVER.bossScore), 'the boss at most 200');
+        assert.ok(Math.min(...Object.values(c.LEVELS).map(L => L.bossEveryM)) >= SERVER.bossEveryM);
+    });
+    it("the numbers above are the server's own, when its repo sits next to this one", async (t) => {
+        const fs = await import('node:fs');
+        const { fileURLToPath } = await import('node:url');
+        const file = fileURLToPath(new URL('../../codex-backend/src/lib/ramrush.js', import.meta.url));
+        if (!fs.existsSync(file)) { t.skip('codex-backend is not next to this repo'); return; }
+        const { createRequire } = await import('node:module');
+        const { LIMITS } = createRequire(import.meta.url)(file);
+        for (const [k, v] of Object.entries(SERVER)) assert.equal(LIMITS[k], v, k);
+    });
 });

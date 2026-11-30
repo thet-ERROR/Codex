@@ -20,7 +20,7 @@
 // Step 6, his life: HERO.maxHp hits (config.js); after one he is safe for HERO.invuln seconds and blinks
 // (with reduced motion he is only dimmed, no blinking).
 
-import { HERO } from './config.js';
+import { HERO, level } from './config.js';
 
 export const GROUND = 460;            // y of the hero's feet (from parallax-preview.html)
 const HOME_X = 230;                   // where the hero runs, in the game's 960-wide coordinates
@@ -29,6 +29,10 @@ const HERO_SCALE = 0.66;              // the sheet is drawn at 200px for run1; i
 const DRONE_SCALE = 0.62;
 const STEP = 0.07;                    // seconds per run frame
 const RUN = ['run0', 'run1', 'run2', 'run3', 'run4', 'run5', 'run6', 'run7'];
+// What each move is drawn with: all in the run's style (frames sent 2026-11-27): going up, coming down, the
+// boost (its flames are in the art), the landing; the slide goes in (slideIn) and then low (slide).
+const ART = { jump: 'jump', fall: 'fall', boost: 'boost', land: 'land', slide: 'slide' };
+const SLIDE_IN = 0.1;                 // s of the slide drawn going in
 const DRONE_OFFSET = { x: -78, y: -150 };   // where the drone wants to be, from the hero's feet
 const DRONE_EASE = 5;                 // how fast it catches up (per second)
 
@@ -50,7 +54,7 @@ const FOLLOW = 14;                    // how fast he reaches where the controls 
 
 export function createHero(sheet, frames, { reducedMotion = false } = {}) {
     const h = {
-        hp: HERO.maxHp, invuln: 0,
+        hp: level().hearts, maxHp: level().hearts, invuln: 0,     // his hearts: the level's (plan §9)
         x: HOME_X, targetX: HOME_X, y: GROUND, vy: 0, t: 0, bob: 0, frame: 'run0',
         onGround: true, jumps: 0, buffer: 0, slideT: 0, landT: 0, boostT: 0, fastFall: false, ceiling: false,
         drone: { x: HOME_X + DRONE_OFFSET.x, y: GROUND + DRONE_OFFSET.y, t: 0 }
@@ -168,7 +172,13 @@ export function createHero(sheet, frames, { reducedMotion = false } = {}) {
 
         ctx.save();
         if (h.invuln > 0) ctx.globalAlpha = reducedMotion ? 0.55 : (Math.floor(h.invuln * 12) % 2 ? 0.3 : 1);
-        drawFrame(ctx, h.frame, h.x, h.y - h.bob, HERO_SCALE);
+        // in the air a run frame is lowered by its own lift (its feet sit above its canvas bottom), so the feet
+        // drawn are where his feet are
+        const move = h.frame === 'jump' && h.vy > 0 ? 'fall' : h.frame === 'slide' && h.slideT > SLIDE_T - SLIDE_IN ? 'slideIn' : h.frame;
+        const art = ART[move] || move;
+        const lift = h.onGround ? 0 : (frames[art].feet || 0) * HERO_SCALE;
+        h.art = art; h.lift = lift;                      // (for the tests)
+        drawFrame(ctx, art, h.x, h.y - h.bob + lift, HERO_SCALE);
         ctx.restore();
         drawFrame(ctx, 'drone', h.drone.x, h.drone.y, DRONE_SCALE);
     };

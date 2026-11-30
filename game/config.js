@@ -2,7 +2,11 @@
 // power-up (or later an enemy) means changing a number here, not code.
 
 // The world scrolls in px; distances the player reads (and the spacing of pickups) are in metres
-export const PX_PER_M = 30;          // the road moves 300 px/s = 10 m/s
+export const PX_PER_M = 30;
+// The sprite sheets travel at this share of their size (step 10: no frame of theirs is drawn bigger, and the
+// 960x540 canvas loses any finer detail anyway); main.js scales them back up as they load, so their frame maps
+// stay in full-size pixels. Must match tests/tools/pack-web.py.
+export const PACKED = { sprites: 0.66, enemies: 0.8 };          // the road moves 300 px/s = 10 m/s
 
 // Power-ups (plan §4b). mults multiply the hero's stats while it is on; picking up the same one again
 // only refills its time (no stacking). The colour is its icon's and its glow's; label is the word under
@@ -50,6 +54,17 @@ export const POWERUPS = {
         color: '#fb923c',
         dropChance: 0.04,
         road: 2
+    },
+    // a magnet: the coins within `magnet` px fly to him, and their XP is × coinXp
+    psu: {
+        name: 'PSU Surge', label: 'PSU',
+        duration: 10,
+        mults: {},
+        magnet: 260,
+        coinXp: 2,
+        color: '#facc15',
+        dropChance: 0.04,
+        road: 2
     }
 };
 export const POWERUP_WARN = 3;       // s: the last seconds blink (plan §8c.5)
@@ -64,6 +79,12 @@ export const HUD_SCALE = { minFont: 14, baseFont: 12, max: 2.2, compactBelow: 70
 export const STAT_CAPS = { speedMult: [0.5, 2.2], rofMult: [0.4, 2], damageMult: [0.5, 2.5] };
 
 // Pickups on the road
+// Coins (plan §6b item 4): rows at running height (heights[0] px over the road: run through them) or high
+// (heights[1]: a jump), an arc over each barrier (up to arcTop at its middle), a row `over` px above each
+// platform. spacing px apart; every gapM metres a row of their own (row ± 1 coins). Each gives xp XP; with
+// PSU Surge on they fly to him at `pull` px/s.
+export const COINS = { radius: 11, spacing: 42, row: 6, arc: 7, heights: [40, 150], arcTop: 175, over: 40,
+    highChance: 0.3, firstM: 30, gapM: [18, 34], xp: 1, pool: 40, pull: 900 };
 export const PICKUPS = {
     gapM: [400, 700],                 // metres between two, never closer than the first number
     heights: [70, 175],               // px above the road: reached running, or with a jump
@@ -125,7 +146,11 @@ export const ENEMIES = {
         fly: 150,                     // px above the road it flies (its bottom): over the hero's head
         anims: { walk: 'spyDrone.fly' },
         attack: 'laser',
-        eye: [0.36, 0.55]             // its red eye (share of the frame): where the laser leaves from
+        eye: [0.36, 0.55],            // its red eye (share of the frame): where the laser leaves from
+        // (asked 2026-11-27) some drop in from the top of the screen instead of the right: aboveAhead px ahead of
+        // the hero, falling at `descend` px/s and holding their place on the screen; only once down at their
+        // height may they warn (the warning is the same 0.7 s)
+        fromAbove: 0.5, aboveAhead: [420, 540], descend: 360
     },
     fireCrawler: {
         hp: 2, speed: 60,             // slow, low, burning
@@ -172,7 +197,13 @@ export const ATTACKS = {
         vulnerableBelow: 24,          // px off the road: only then can a RAM hurt it
         recover: 0.6,                 // s it lies curled after the last bounce, open to RAMs
         spin: 9,                      // rad/s while rolling
-        damage: 1
+        damage: 1,
+        // (asked 2026-11-27, more to do with it) a RAM on the ball while it rolls low sends it back the other
+        // way, a bowling ball: it takes out every enemy it meets (the boss takes bossDamage and stops it) and
+        // never hurts the hero. And falling onto the bot from above while it is curled or a ball crushes it:
+        // his feet within `band` px of its top; he bounces up (bounce px/s) with his double jump back.
+        bowl: { speed: 760, bossDamage: 3 },
+        stomp: { band: 30, bounce: 760 }
     },
     // Blue Runner: stops and crouches, its visor turns red and speed lines gather, then it charges at
     // three times its speed. Jump over it, or a RAM stops the charge (and it staggers, open).
@@ -280,8 +311,8 @@ export const SPAWNS = {
     firstM: 60,
     gapM: [25, 45],
     zoneM: 500,
-    // from 500 m one in three a Blue Runner; from 1000 m the Spy Drones too
-    zones: [['orangeBot'], ['orangeBot', 'orangeBot', 'blueRunner'], ['orangeBot', 'orangeBot', 'blueRunner', 'spyDrone'],
+    // from 500 m the Blue Runners and the Spy Drones too (asked 2026-11-27: the drones sooner, were 1000 m)
+    zones: [['orangeBot'], ['orangeBot', 'orangeBot', 'blueRunner', 'spyDrone'], ['orangeBot', 'orangeBot', 'blueRunner', 'spyDrone'],
         ['orangeBot', 'blueRunner', 'spyDrone', 'fireCrawler']],      // from 1500 m the Fire Crawlers
     pool: 6,
     boss: { firstM: 1000, everyM: 1000 },   // a Malware Core every 1000 m; while it stands, nothing else comes
@@ -304,14 +335,17 @@ export const OBSTACLES = {
         cycle: { off: 0.8, warn: 0.3, on: 1.2 } }
 };
 // Where they come: from firstM, every gapM metres (× the difficulty's gapScale), the kinds by zones of
-// SPAWNS.zoneM; never closer than minGap px to the last one, never while a boss stands, and a slide one never
-// while a laser (Spy Drone, boss) is about. cars: the flying cars far behind (decor, no hitbox).
+// SPAWNS.zoneM; never while a boss stands, and a slide one never while a laser (Spy Drone, boss) is about.
+// A faster pace (asked 2026-11-27): close together, but never closer to the last one than minGap px or
+// minGapS seconds of road at the speed then, whichever is more: room to land from a jump before the next.
+// cars: the flying cars far behind (decor, no hitbox).
 export const OBSTACLE_SPAWNS = {
-    firstM: 120,
-    gapM: [60, 110],
+    firstM: 70,
+    gapM: [26, 46],
     zones: [['barrier'], ['barrier', 'boomGate'], ['barrier', 'boomGate', 'cables', 'sign'],
         ['barrier', 'boomGate', 'cables', 'sign', 'laserGrid']],
     minGap: 400,
+    minGapS: 1.0,
     pool: 4,
     cars: { pool: 3, every: [3, 8], parallax: 0.55, y: [285, 345], scale: [0.4, 0.6], speed: [60, 160], back: 0.3 }
 };
@@ -324,8 +358,8 @@ export const PLATFORMS = {
     heights: [90, 140],
     pieces: [3, 8],
     breakable: { chance: 0.25, crack: 0.6, fall: 900 },
-    firstM: 300,
-    gapM: [70, 150],
+    firstM: 200,
+    gapM: [45, 90],
     pool: 4,
     drop: 0.25                        // s after ↓ on one, he falls through it (and any under it)
 };
@@ -339,11 +373,26 @@ export const DIFFICULTY = {
     rampM: 3000,
     gapScale: [1, 0.75]               // × the metres between two enemies (SPAWNS.gapM)
 };
-// How hard it is at distM metres: { speed, gapScale }; one object, reused
-const level = { speed: 0, gapScale: 1 };
+// The three levels, chosen in the menu (plan §9): each a preset over the numbers above, no code of its own.
+// speed: the road's [start, fastest] px/s; gap: × the metres between enemies; enemyHp: × their life (rounded
+// up); attackAll: every enemy attacks (else its own chance); hearts: his life; drops: × the chance an enemy
+// drops a power-up; bossEveryM: the first boss there, and one every so many metres after; xp: × all XP.
+// Fairness: no level shortens a warning (every telegraph stays ≥ 0.5 s): it is speed, numbers and stamina.
+export const LEVELS = {
+    medium: { label: 'MEDIUM', color: '#22d3ee', speed: [300, 450], gap: 1, enemyHp: 1, attackAll: false, hearts: 3, drops: 1, bossEveryM: 1000, xp: 1 },
+    hard: { label: 'HARD', color: '#fb923c', speed: [340, 520], gap: 0.8, enemyHp: 1.5, attackAll: true, hearts: 3, drops: 0.75, bossEveryM: 800, xp: 1.5 },
+    insane: { label: "DON'T EVEN TRY IT", color: '#f43f5e', speed: [380, 600], gap: 0.6, enemyHp: 2, attackAll: true, hearts: 1, drops: 0.5, bossEveryM: 600, xp: 2 }
+};
+let current = 'medium';
+export const setLevel = (id) => { if (LEVELS[id]) current = id; };
+export const levelId = () => current;
+export const level = () => LEVELS[current];
+
+// How hard it is at distM metres, on the chosen level: { speed, gapScale }; one object, reused
+const now = { speed: 0, gapScale: 1 };
 export function difficulty(distM) {
-    const k = Math.min(1, Math.max(0, distM / DIFFICULTY.rampM));
-    level.speed = DIFFICULTY.speed[0] + (DIFFICULTY.speed[1] - DIFFICULTY.speed[0]) * k;
-    level.gapScale = DIFFICULTY.gapScale[0] + (DIFFICULTY.gapScale[1] - DIFFICULTY.gapScale[0]) * k;
-    return level;
+    const k = Math.min(1, Math.max(0, distM / DIFFICULTY.rampM)), L = LEVELS[current];
+    now.speed = L.speed[0] + (L.speed[1] - L.speed[0]) * k;
+    now.gapScale = (DIFFICULTY.gapScale[0] + (DIFFICULTY.gapScale[1] - DIFFICULTY.gapScale[0]) * k) * L.gap;
+    return now;
 }        // s an enemy shows white when hit

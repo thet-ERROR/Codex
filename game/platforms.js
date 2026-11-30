@@ -108,6 +108,6 @@ export function createPlatforms(sheet, frames, { rng = Math.random, reducedMotio
         }
     };
 
-    p.list = () => pool.filter(s => s.on).map(s => ({ x: s.x, top: s.top, w: s.w, n: s.n, breakable: s.breakable, stepped: s.stepped, falling: s.vy > 0 }));
+    p.list = () => pool.filter(s => s.on).map(s => ({ ref: s, x: s.x, top: s.top, w: s.w, n: s.n, breakable: s.breakable, stepped: s.stepped, falling: s.vy > 0 }));
     return p;
 }

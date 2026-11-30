@@ -13,11 +13,15 @@
 // attack at a time. Here: what that means on screen (the curl and its blinking eye, the bouncing ball,
 // the dust where it lands, the spark when a RAM glances off the armour).
 
-import { ENEMIES, SPAWNS, HIT_FLASH, POWERUPS, ATTACKS, PARRY, difficulty } from './config.js';
+import { ENEMIES, SPAWNS, HIT_FLASH, POWERUPS, ATTACKS, PARRY, difficulty, level } from './config.js';
 import { GROUND } from './hero.js';
+import { glowSprite, colourGlow, drawGlow } from './glow.js';
 import { PATROL, TELEGRAPH, ATTACK, RECOVER, STUNNED, createDirector, step, vulnerable, animOf, damageOf, chanceOf, hurt, landsIn, stun } from './attacks.js';
 
 const W = 960;
+// the warning eye's glow (yellow-hot to red) and the spikes' heat, made once (glow.js)
+const EYE = glowSprite([[0, 'rgba(255, 240, 170, 1)'], [0.35, 'rgba(255, 90, 40, 0.85)'], [1, 'rgba(255, 40, 0, 0)']]);
+const HEAT = glowSprite([[0, 'rgba(255, 200, 80, 1)'], [0.5, 'rgba(255, 110, 20, 0.7)'], [1, 'rgba(255, 60, 0, 0)']]);
 // a fallen enemy drops a power-up with the sum of their chances; which one, weighed by each
 const DROP_TOTAL = Object.values(POWERUPS).reduce((a, d) => a + (d.dropChance || 0), 0);
 const DIE_T = 0.25;                    // the death pop
@@ -115,14 +119,14 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
     const link = { dt: 0, scroll: 0, speed: 0, heroX: null, heroBox: null, hero: null, rng, director, eyeOf, muzzleOf, spikes };   // handed to the attacks, reused
     const e = {
         nextAtM: SPAWNS.firstM,
-        bossAtM: SPAWNS.boss.firstM,
+        bossAtM: level().bossEveryM,
         parries: 0,
-        killed: 0, score: 0, xp: 0,
+        killed: 0, score: 0, xp: 0, strikes: 0, stomps: 0,
         natural: true,                 // the tests can turn the spawner off
         noLasers: false                // a slide obstacle on the road (obstacles.js): no laser comes meanwhile
     };
     const dropOf = () => {
-        let r = rng() * DROP_TOTAL;
+        let r = rng() * DROP_TOTAL;      // (which one: the level scales only whether one drops)
         for (const [id, d] of Object.entries(POWERUPS)) { r -= d.dropChance || 0; if (r < 0) return id; }
         return 'xmp';
     };
@@ -138,14 +142,19 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
         else if (s.state === ATTACK && k === 'charge') sound('enemy_dash');
     };
 
-    // attacks: whether this one will attack at all (left out, the chance in config.js decides)
-    e.spawn = (id, x, attacks) => {
+    // attacks: whether this one will attack at all (left out, the chance in config.js decides); above: it
+    // drops in from the top of the screen (a Spy Drone), off the screen at first
+    e.spawn = (id, x, attacks, above = false) => {
         const def = ENEMIES[id];
         const s = pool.find(q => !q.on);
         if (!def || !s) return false;
-        Object.assign(s, { on: true, id, def, x, y: GROUND, hp: def.hp, t: 0, flash: 0, dying: 0, hitHero: false,
-            state: PATROL, st: 0, attacks: attacks === undefined ? rng() < chanceOf(def) : !!attacks,
+        // (the level: tougher, and on the harder ones every enemy that can attack does)
+        const L = level();
+        Object.assign(s, { on: true, bowling: false, id, def, x, y: GROUND, hp: Math.ceil(def.hp * L.enemyHp), maxHp: Math.ceil(def.hp * L.enemyHp), t: 0, flash: 0, dying: 0, hitHero: false,
+            state: PATROL, st: 0, attacks: attacks === undefined ? rng() < (L.attackAll && chanceOf(def) > 0 ? 1 : chanceOf(def)) : !!attacks,
             h: def.fly || 0, vx: 0, hop: 0, hops: 0, spin: 0, clink: 0, dust: 0, ax: -1, ay: 0, zapped: false, placed: false, cool: ATTACKS.beam.first, lane: '' });
+        s.descend = above && def.fly ? true : false;
+        if (s.descend) s.h = GROUND + 80;              // its bottom 80 px over the top edge
         s.y = GROUND - s.h;
         return true;
     };
@@ -181,12 +190,15 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
         // the boss: every so many metres; while it stands nothing else comes
         const boss = pool.some(s => s.on && s.def.boss && s.dying <= 0);
         // (the boss and the Spy Drone shoot lasers: neither comes while a slide obstacle is on the road)
-        if (e.natural && !boss && distM >= e.bossAtM && !e.noLasers && e.spawn('mechBoss', W + 120, true)) e.bossAtM += SPAWNS.boss.everyM;
+        if (e.natural && !boss && distM >= e.bossAtM && !e.noLasers && e.spawn('mechBoss', W + 120, true)) e.bossAtM += level().bossEveryM;
         else if (e.natural && !boss && distM >= e.nextAtM) {
             const zone = SPAWNS.zones[Math.min(SPAWNS.zones.length - 1, Math.floor(distM / SPAWNS.zoneM))];
             let id = zone[Math.floor(rng() * zone.length)];
             if (id === 'spyDrone' && e.noLasers) id = 'orangeBot';
-            if (e.spawn(id, W + 60)) e.nextAtM = distM + gap(distM);
+            // a Spy Drone may drop in from above, ahead of the hero (where it can be seen coming)
+            const def = ENEMIES[id], above = def.fromAbove && link.heroX !== null && rng() < def.fromAbove;
+            const x = above ? link.heroX + def.aboveAhead[0] + rng() * (def.aboveAhead[1] - def.aboveAhead[0]) : W + 60;
+            if (e.spawn(id, x, undefined, above)) e.nextAtM = distM + gap(distM);
         }
         for (const s of pool) {
             if (!s.on) continue;
@@ -200,9 +212,16 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
                 continue;
             }
             s.flash = Math.max(0, s.flash - dt);
-            const was = s.state;
-            if (step(s, link)) { s.dust = DUST_T; s.dustX = s.x; sound('ball_bounce'); }
-            if (s.state !== was) cue(s);
+            if (s.bowling) { bowl(s, dt, scroll, rams); continue; }
+            if (s.descend) {
+                // dropping in: it holds its place on the screen and comes down to its height; no attack yet
+                s.h = Math.max(s.def.fly, s.h - s.def.descend * dt);
+                if (s.h <= s.def.fly) s.descend = false;
+            } else {
+                const was = s.state;
+                if (step(s, link)) { s.dust = DUST_T; s.dustX = s.x; sound('ball_bounce'); }
+                if (s.state !== was) cue(s);
+            }
             s.y = GROUND - s.h;
             const box = e.box(s);
             // a RAM: hurt, flash, and at 0 hp the pop, the score, maybe a drop. The ball in the air is
@@ -213,26 +232,33 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
                 if (at) { s.clink = CLINK_T; s.clinkX = at.x; s.clinkY = at.y; sound('ram_ricochet'); }
             }
             const dmg = rams && open ? rams.hit(box) : 0;
+            // the Orange Bot's ball, hit while it rolls low: back it goes, a bowling ball (it counts as beaten)
+            if (dmg && s.def.attack === 'roll' && s.state === ATTACK) {
+                s.bowling = true; s.h = 0; s.y = GROUND;
+                director.release(s);
+                credit(s, box);
+                sound('enemy_hit');
+                continue;
+            }
             if (dmg) {
                 s.hp -= dmg * (s.state === STUNNED ? PARRY.stunMult : 1);   // dazed by a parry: it takes double
                 s.flash = HIT_FLASH;
-                if (s.hp <= 0) {
-                    s.dying = DIE_T;
-                    director.release(s);
-                    spikes.cancel(s);
-                    e.killed++; e.score += s.def.score; e.xp += s.def.xp;
-                    if (onXp) onXp(box.x + box.w / 2, box.y, s.def.xp);
-                    sound('enemy_pop');
-                    if (powerups && rng() < DROP_TOTAL) powerups.spawn(dropOf(), s.x, GROUND - 70);
-                    continue;
-                }
+                if (s.hp <= 0) { kill(s, box, powerups); continue; }
                 sound('enemy_hit');
                 hurt(s, link);                         // e.g. a charge stopped short
             }
-            // touching the hero: one hit per enemy (it goes on through him)
+            // touching the hero: one hit per enemy (it goes on through him). Falling onto an Orange Bot curled
+            // up or as a ball, his feet at its top: it is crushed and he bounces
             if (hero && !s.hitHero) {
                 const h = hero.box;
                 if (h.x < box.x + box.w && h.x + h.w > box.x && h.y < box.y + box.h && h.y + h.h > box.y) {
+                    const curled = s.def.attack === 'roll' && s.state !== PATROL;
+                    if (curled && hero.falling && h.y + h.h <= box.y + ATTACKS.roll.stomp.band) {
+                        kill(s, box, powerups);
+                        if (hero.bounce) hero.bounce(ATTACKS.roll.stomp.bounce);
+                        e.stomps++;
+                        continue;
+                    }
                     if (hero.hit(damageOf(s))) s.hitHero = true;
                 }
             }
@@ -240,6 +266,45 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
         }
         if (pool.some(s => s.on && s.def.boss && s.dying <= 0)) e.nextAtM = Math.max(e.nextAtM, distM + SPAWNS.gapM[0]);
     };
+
+    // Beaten: the score, the XP (and its "+XP"), the pop; maybe a power-up dropped
+    function credit(s, box) {
+        e.killed++; e.score += s.def.score; e.xp += s.def.xp;
+        if (onXp) onXp(box.x + box.w / 2, box.y, s.def.xp);
+    }
+    function kill(s, box, powerups) {
+        s.dying = DIE_T; s.bowling = false;
+        director.release(s);
+        spikes.cancel(s);
+        credit(s, box);
+        sound('enemy_pop');
+        if (powerups && rng() < DROP_TOTAL * level().drops) powerups.spawn(dropOf(), s.x, GROUND - 70);
+    }
+    // The bowling ball: it rolls back to the right along the road, spinning, through every enemy in its way
+    // (the boss takes a hard knock and stops it); off the right edge it is gone. It never hurts the hero.
+    function bowl(s, dt, scroll, rams) {
+        const B = ATTACKS.roll.bowl;
+        s.x += B.speed * dt;                           // on the screen: back to the right, fast
+        s.spin += ATTACKS.roll.spin * 1.5 * dt;
+        s.h = 0; s.y = GROUND;
+        const b = e.box(s);
+        for (const o of pool) {
+            if (o === s || !o.on || o.dying > 0 || o.bowling) continue;
+            const ob = e.box(o);
+            if (b.x < ob.x + ob.w && b.x + b.w > ob.x && b.y < ob.y + ob.h && b.y + b.h > ob.y) {
+                if (o.def.boss) {
+                    o.hp -= B.bossDamage; o.flash = HIT_FLASH;
+                    if (o.hp <= 0) kill(o, ob, null); else sound('enemy_hit');
+                    s.dying = DIE_T; s.bowling = false;            // the ball bursts on the boss
+                    sound('enemy_pop');
+                    return;
+                }
+                kill(o, ob, null);
+                e.strikes++;
+            }
+        }
+        if (s.x > W + 120) free(s);
+    }
 
     // A parry: 'perfect' if an attack lands within the window (it is stunned, flashes, bonus XP), else 'miss'
     e.parry = () => {
@@ -260,7 +325,7 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
     e.targets = () => pool.filter(s => s.on && s.dying <= 0 && vulnerable(s)).map(s => { const b = e.box(s); return { x: b.x + b.w / 2, y: b.y + b.h / 2 }; });
     e.list = () => pool.filter(s => s.on).map(s => ({ id: s.id, x: s.x, y: s.y, hp: s.hp, flash: s.flash, dying: s.dying,
         box: e.box(s), state: s.state, attacks: s.attacks, h: s.h, hop: s.hop, hops: s.hops, vulnerable: vulnerable(s),
-        clink: s.clink, st: s.st, ax: s.ax, ay: s.ay, lane: s.lane }));
+        clink: s.clink, st: s.st, ax: s.ax, ay: s.ay, lane: s.lane, descend: !!s.descend, bowling: !!s.bowling }));
     // For the obstacles (obstacles.js): a laser about (a Spy Drone or the boss, not dying); an enemy just in
     // at the right edge; and hold(m): the next enemy comes no sooner than at m metres
     e.lasersAbout = () => pool.some(s => s.on && s.dying <= 0 && (s.def.attack === 'laser' || s.def.attack === 'beam'));
@@ -270,7 +335,7 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
     // tall it was drawn this frame)
     e.boss = () => { for (const s of pool) if (s.on && s.def.boss && s.dying <= 0) return s; return null; };
     e.spikes = () => spikePool.filter(p => p.on).map(p => ({ x: p.x, t: p.t, up: spikes.up(p), box: spikes.box(p) }));
-    e.clear = () => { for (const s of pool) s.on = false; for (const p of spikePool) p.on = false; director.clear(); e.nextAtM = SPAWNS.firstM; e.bossAtM = SPAWNS.boss.firstM; e.killed = e.score = e.xp = e.parries = 0; };
+    e.clear = () => { for (const s of pool) s.on = false; for (const p of spikePool) p.on = false; director.clear(); e.nextAtM = SPAWNS.firstM; e.bossAtM = level().bossEveryM; e.killed = e.score = e.xp = e.parries = 0; };
 
     e.draw = (ctx) => {
         drawSpikes(ctx);
@@ -317,13 +382,7 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
                 // the warning: the eye (the visor) blinks red-hot while it winds up (steady with reduced motion)
                 if (s.state === TELEGRAPH && s.dying <= 0 && s.def.eye && s.def.attack !== 'laser' && (reducedMotion || Math.floor(s.st * 12) % 2 === 0)) {
                     const ex = dx + w * s.def.eye[0], ey = dy + h * s.def.eye[1];
-                    ctx.globalCompositeOperation = 'lighter';
-                    const g = ctx.createRadialGradient(ex, ey, 0, ex, ey, 22);
-                    g.addColorStop(0, 'rgba(255, 240, 170, 1)');
-                    g.addColorStop(0.35, 'rgba(255, 90, 40, 0.85)');
-                    g.addColorStop(1, 'rgba(255, 40, 0, 0)');
-                    ctx.fillStyle = g;
-                    ctx.beginPath(); ctx.arc(ex, ey, 22, 0, Math.PI * 2); ctx.fill();
+                    drawGlow(ctx, EYE, ex, ey, 22, 1);
                 }
             }
             ctx.restore();
@@ -389,15 +448,8 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
         }
         ctx.restore();
     }
-    function glow(ctx, x, y, r, a, [cr, cg, cb] = [255, 40, 40]) {
-        if (r <= 0) return;
-        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-        g.addColorStop(0, `rgba(255, 235, 245, ${a})`);
-        g.addColorStop(0.4, `rgba(${cr}, ${cg}, ${cb}, ${0.8 * a})`);
-        g.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0)`);
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-    }
+    // a white-hot glow fading to its colour (glow.js: made once, then copied)
+    function glow(ctx, x, y, r, a, colour = [255, 40, 40]) { drawGlow(ctx, colourGlow(colour, true), x, y, r, a, ctx.globalCompositeOperation); }
 
     // The spikes: first a crack in the road that glows hotter and pulses, then the spikes out of it
     function drawSpikes(ctx) {
@@ -409,12 +461,10 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
             const pulse = reducedMotion ? 1 : 0.7 + 0.3 * Math.sin(p.t * 30);
             ctx.save();
             ctx.globalCompositeOperation = 'lighter';
-            const g = ctx.createRadialGradient(p.x, GROUND, 0, p.x, GROUND, 56);
-            g.addColorStop(0, `rgba(255, 200, 80, ${heat * pulse})`);
-            g.addColorStop(0.5, `rgba(255, 110, 20, ${0.7 * heat * pulse})`);
-            g.addColorStop(1, 'rgba(255, 60, 0, 0)');
-            ctx.fillStyle = g;
-            ctx.beginPath(); ctx.ellipse(p.x, GROUND, 56, 18, 0, 0, Math.PI * 2); ctx.fill();
+            // the heat: the round glow, squashed flat along the road
+            ctx.save(); ctx.translate(p.x, GROUND); ctx.scale(1, 18 / 56);
+            drawGlow(ctx, HEAT, 0, 0, 56, heat * pulse);
+            ctx.restore();
             // the crack: a jagged line across the road (fixed shape)
             ctx.strokeStyle = `rgba(255, 235, 150, ${heat})`;
             ctx.lineWidth = 3.5;
@@ -440,10 +490,12 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
     function drawBeam(ctx, s) {
         if (s.state !== TELEGRAPH && s.state !== ATTACK) return;
         const cfg = ATTACKS.beam, m = muzzleOf(s);
-        const len = s.ay > 0 ? Math.min(cfg.length, (GROUND - m.y) / s.ay) : cfg.length;
+        // (no further than the road, nor past the canvas's left edge: what is not seen is not drawn)
+        let len = s.ay > 0 ? Math.min(cfg.length, (GROUND - m.y) / s.ay) : cfg.length;
+        if (s.ax < 0) len = Math.min(len, (m.x + 40) / -s.ax);
         const x1 = m.x + s.ax * len, y1 = m.y + s.ay * len;
         ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
+        // plain blending: 'lighter' over a long, thick beam cost a slow phone up to a quarter of a second a frame
         ctx.lineCap = 'round';
         if (s.state === TELEGRAPH) {
             const k = Math.min(1, s.st / cfg.telegraph);
@@ -457,6 +509,7 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
             ctx.setLineDash([16, 10]);
             ctx.stroke();
             ctx.setLineDash([]);
+            ctx.globalCompositeOperation = 'lighter';           // (only the small glows add light)
             glow(ctx, m.x, m.y, 10 + 22 * k, 0.9, [236, 72, 255]);
         } else {
             const fade = reducedMotion ? 1 : 1 - 0.25 * Math.sin(s.st * 50) ** 2;
@@ -464,11 +517,15 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
                 ctx.strokeStyle = col; ctx.lineWidth = cfg.width * wk;
                 ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(x1, y1); ctx.stroke();
             }
+            ctx.globalCompositeOperation = 'lighter';
             glow(ctx, m.x, m.y, 34, 1, [236, 72, 255]);
             glow(ctx, x1, y1, 30, 0.8, [236, 72, 255]);           // where it burns the road
         }
         ctx.restore();
     }
+
+    // The glows are made when a run starts (glow.js), not in the middle of a fight: making one is the slow part
+    e.prewarm = () => { colourGlow([236, 72, 255], true); colourGlow([255, 40, 40], true); };
 
     // The dust where a bounce landed, and the spark where a RAM glanced off the ball
     function drawBits(ctx, s) {
