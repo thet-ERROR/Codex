@@ -27,6 +27,7 @@ import { createInput } from './input.js';
 import { createHud } from './hud.js';
 import { createAudio } from './audio.js';
 import { warmAll } from './glow.js';
+import { createBoard } from './board.js';
 
 const ASSETS = new URL('./assets/', import.meta.url);
 const W = 960, H = 540;                       // the game's own coordinates; the canvas is scaled to fit
@@ -44,6 +45,9 @@ const TEXT = {
     el: { title: 'RAM RUSH', close: 'Κλείσιμο παιχνιδιού', loading: 'Φόρτωση…', failed: 'Το παιχνίδι δεν φόρτωσε. Δοκίμασε ξανά.',
         paused: 'ΠΑΥΣΗ', resume: 'P για συνέχεια · M ήχος', resumeTouch: 'Πάτα ▶ για συνέχεια',
         over: 'GAME OVER', again: 'Space / J / πάτα για νέο παιχνίδι', againTouch: 'Πάτα για νέο παιχνίδι', score: 'Σκορ', kills: 'εχθροί',
+        board: { sending: 'Leaderboard: αποστολή…', best: (n) => `Leaderboard: #${n} · νέο καλύτερό σου!`, rank: (n, s) => `Leaderboard: #${n} (καλύτερό σου ${s})`,
+            guest: 'Συνδέσου για να μπεις στο leaderboard', unverified: 'Επιβεβαίωσε το email σου για να μπεις στο leaderboard',
+            offline: 'Leaderboard: δεν στάλθηκε (χωρίς σύνδεση)', refused: 'Leaderboard: αυτό το σκορ δεν μετρήθηκε' },
         rotate: 'Γύρισε το κινητό', rotateSub: 'Το RAM RUSH παίζεται οριζόντια',
         levelUp: 'LEVEL UP!', best: 'Ρεκόρ', newBest: 'ΝΕΟ ΡΕΚΟΡ!', boss: 'MALWARE CORE',
         fx: { speed: 'ταχύτητα', rate: 'ρυθμός', damage: 'ζημιά', shield: (n) => `ασπίδα · ${n} χτύπημα`, drone: (s) => `drone · βολή ανά ${s} s`,
@@ -57,6 +61,9 @@ const TEXT = {
     en: { title: 'RAM RUSH', close: 'Close the game', loading: 'Loading…', failed: 'The game did not load. Try again.',
         paused: 'PAUSED', resume: 'P to resume · M sound', resumeTouch: 'Tap ▶ to resume',
         over: 'GAME OVER', again: 'Space / J / tap for a new run', againTouch: 'Tap for a new run', score: 'Score', kills: 'enemies',
+        board: { sending: 'Leaderboard: sending…', best: (n) => `Leaderboard: #${n} · your new best!`, rank: (n, s) => `Leaderboard: #${n} (your best ${s})`,
+            guest: 'Sign in to get on the leaderboard', unverified: 'Verify your email to get on the leaderboard',
+            offline: 'Leaderboard: not sent (no connection)', refused: 'Leaderboard: this score did not count' },
         rotate: 'Turn your phone sideways', rotateSub: 'RAM RUSH is played in landscape',
         levelUp: 'LEVEL UP!', best: 'Best', newBest: 'NEW RECORD!', boss: 'MALWARE CORE',
         fx: { speed: 'speed', rate: 'rate', damage: 'damage', shield: (n) => `shield · ${n} hit${n > 1 ? 's' : ''}`, drone: (s) => `drone · a shot every ${s} s`,
@@ -246,7 +253,8 @@ export async function open() {
     // mode: 'menu' (the picture and its buttons), 'levels' (the difficulty), 'play' (a run)
     const g = { mode: 'menu', immune: { box: null, hit: () => false }, overlay, style, raf: 0, last: 0, distance: 0, paused: false, userPaused: false, images: null, hero: null, closed: false, audio,
         hintT: 7,                    // the keys reminder (on a phone: the swipes)
-        hudScale: 1, compact: false, upright: false, drawn: false };
+        hudScale: 1, compact: false, upright: false, drawn: false,
+        board: createBoard() };
     game = g;
     const touchUI = matchMedia('(pointer: coarse)').matches;
     // A phone plays it held sideways only (plan §8c.6): held upright it is asked to turn, and waits
@@ -283,6 +291,10 @@ export async function open() {
     // Held upright the picture of the moment is kept aside, under the request to turn, and put back after
     const shot = document.createElement('canvas');
     shot.width = W; shot.height = H;
+    // The picture under GAME OVER, kept so the screen can be drawn again when the leaderboard answers
+    const overShot = document.createElement('canvas');
+    overShot.width = W; overShot.height = H;
+    const boardKey = () => { const r = g.board.result; return r ? `${r.state}:${r.me ? r.me.rank : ''}` : ''; };
     // The sound button, left of it: the same reach, the same growth from the top right corner
     const onSoundButton = (cx, cy) => {
         const r = canvas.getBoundingClientRect(), b = SOUND_BUTTON, scale = r.width / W, s = g.hudScale;
@@ -378,6 +390,8 @@ export async function open() {
             // the run is over: the picture waits under the GAME OVER; a jump, a throw or a tap starts anew
             // (after a short moment, so the key that was being pressed when he fell does not skip it)
             g.overT += dt;
+            const key = boardKey();
+            if (key !== g.overKey) { g.overKey = key; ctx.drawImage(overShot, 0, 0); hud.over(); }
             if (g.overT > 0.7 && (i.jump || i.throw)) newRun();
             return;
         }
@@ -469,6 +483,10 @@ export async function open() {
         if (g.hero.hp <= 0) {
             g.over = true; g.overT = 0;
             g.records = saveRecords({ score: g.enemies.score, level: g.prog.level, distance: Math.floor(g.distance / PX_PER_M) });
+            // to the leaderboard, in the background (a guest's or an offline run is only not sent)
+            g.board.finish({ score: g.enemies.score, distance: Math.floor(g.distance / PX_PER_M), kills: g.enemies.killed });
+            overShot.getContext('2d').drawImage(canvas, 0, 0);
+            g.overKey = boardKey();
             hud.over();
             audio.music(false);
             audio.play('game_over');
@@ -613,10 +631,12 @@ export async function open() {
             g.distance = 0; g.over = false; g.overT = 0;
             g.parryCool = 0; g.parryFx = 0; g.parryPerfect = false; g.stop = 0; g.flashT = 0;
             g.prog = createProgression(); g.xpShown = 0; g.levelT = 0;
+            g.board.start(levelId());
             audio.music(true);
         };
         g.images = Object.fromEntries(LAYERS.map(([name], i) => [name, imgs[i]]));
         g.menuImage = menuImage;
+        g.board.load(levelId());   // wakes the server (Render's free tier sleeps) before the first ticket
         status.textContent = '';
         fit();
         showMenu();
@@ -653,7 +673,7 @@ export const state = () => {
         floats: game.hud ? game.hud.floatInfo() : [], bossBar: game.hud ? game.hud.bossInfo() : null,
         sound: { muted: game.audio.muted, loaded: game.audio.loaded, ctx: game.audio.state ? game.audio.state() : 'none',
             gain: game.audio.gain ? game.audio.gain() : 0, asked: { ...game.audio.asked }, heard: { ...game.audio.heard }, loop: game.audio.loop ? game.audio.loop() : null, music: game.audio.musicOn },
-        hp: h.hp, invuln: h.invuln, over: !!game.over,
+        hp: h.hp, invuln: h.invuln, over: !!game.over, board: game.board.result && { ...game.board.result }, boardLine: game.hud ? game.hud.boardLine() : null,
         coins: game.coins.count, coinXp: game.coins.xp, coinList: game.coins.list(),
         platforms: game.platforms.list(), obstacles: game.obstacles.list(), cars: game.obstacles.cars(), obstacleHits: game.obstacles.hits, ceiling: h.ceiling,
         enemies: game.enemies.list(), spikes: game.enemies.spikes(), killed: game.enemies.killed, strikes: game.enemies.strikes, stomps: game.enemies.stomps, score: game.enemies.score, xp: game.enemies.xp,

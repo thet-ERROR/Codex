@@ -221,6 +221,14 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
         ctx.fillStyle = '#f1f0f7'; ctx.fillText(`LV ${g.prog.level} · ${g.prog.tier().name}`, W / 2, 182);
         ctx.restore();
     }
+    // The GAME OVER line about the leaderboard (game/board.js), or null while there is nothing to say
+    function boardLine() {
+        const r = g.board && g.board.result, T = txt().board;
+        if (!r || !T) return null;
+        if (r.state === 'ranked' && r.me) return { text: r.best ? T.best(r.me.rank) : T.rank(r.me.rank, r.me.score), hi: r.best };
+        return T[r.state] ? { text: T[r.state], hi: false } : null;
+    }
+    h.boardLine = () => { const l = boardLine(); return l && l.text; };
     function overText() {
         ctx.textAlign = 'center';
         ctx.fillStyle = '#f1f0f7';
@@ -238,9 +246,16 @@ export function createHud(ctx, g, { txt, touchUI, reducedMotion = false }) {
         ctx.font = '600 15px system-ui, sans-serif';
         ctx.fillStyle = r.beat.score || r.beat.distance ? '#f0abfc' : 'rgba(241, 240, 247, 0.6)';
         ctx.fillText(`${r.beat.score || r.beat.distance ? txt().newBest + ' ' : ''}${txt().best}: ${r.best.score} · ${r.best.distance} m · LV ${r.best.level}`, W / 2, H / 2 + 40);
+        // the leaderboard: sent, the place, or why not
+        const line = boardLine();
+        if (line) {
+            ctx.font = '600 15px system-ui, sans-serif';
+            ctx.fillStyle = line.hi ? '#a3e635' : 'rgba(241, 240, 247, 0.6)';
+            ctx.fillText(line.text, W / 2, H / 2 + 66);
+        }
         ctx.font = '500 17px system-ui, sans-serif';
         ctx.fillStyle = 'rgba(241, 240, 247, 0.75)';
-        ctx.fillText(touchUI ? txt().againTouch : txt().again, W / 2, H / 2 + 74);
+        ctx.fillText(touchUI ? txt().againTouch : txt().again, W / 2, H / 2 + 100);
     }
     function drawOver() {
         ctx.save();

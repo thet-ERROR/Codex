@@ -3139,3 +3139,155 @@ describe('RAM RUSH: one music at a time (asked 2026-11-30)', () => {
         assert.equal(await page.evaluate(() => localStorage.getItem('codex_audio')), null, 'never turned on by itself');
     }));
 });
+
+// The leaderboard (decided 2026-11-30): a ticket as a run starts, its score once at GAME OVER, against the
+// backend's /api/ramrush (codex-backend src/routes/ramrush.js). Answered here by a fake, never the real API.
+describe('RAM RUSH: the leaderboard', () => {
+    const API = 'https://codex-backend-9kij.onrender.com/api';
+    // answers: { run, score, board } → (body) => [status, json] or a promise of it, or 'abort'
+    async function fakeBoard(page, answers = {}) {
+        const log = [];
+        await page.route(u => u.href.startsWith(`${API}/ramrush/`), async (route) => {
+            const req = route.request(), url = new URL(req.url()), what = url.pathname.split('/').pop();
+            const body = req.postData() ? JSON.parse(req.postData()) : null;
+            log.push({ what, method: req.method(), body, query: url.search, auth: req.headers()['authorization'] || '' });
+            const fn = answers[what];
+            if (fn === 'abort') return route.abort();
+            const [status, json] = fn ? await fn(body) : [404, { error: 'none' }];
+            await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(json) });
+        });
+        return log;
+    }
+    const die = (page) => page.evaluate(async () => (await import('/game/main.js')).testHp(0));
+    const ranked = { run: () => [200, { runId: 'a'.repeat(24) }], score: () => [200, { best: true, level: 'hard', me: { rank: 3, score: 45, distance: 610 } }] };
+
+    it('the menu asks for the board as it opens: a sleeping server wakes before the first run', () => withPage(DESK, async (page) => {
+        const log = await fakeBoard(page);
+        await openMenu(page);
+        for (let k = 0; k < 50 && !log.some(l => l.what === 'board'); k++) await page.waitForTimeout(20);
+        assert.deepEqual(log.map(l => [l.what, l.method, l.query]), [['board', 'GET', '?level=medium']]);
+    }));
+
+    it('a guest plays the same: no ticket, nothing sent, and GAME OVER says how to get on it', () => withPage(DESK, async (page) => {
+        const log = await fakeBoard(page, ranked);
+        await openGame(page);
+        await die(page);
+        await waitState(page, (s) => s.over === true && !!s.board && s.board.state === 'guest', 2000);
+        assert.deepEqual(log.filter(l => l.method === 'POST'), []);
+        assert.equal((await gameState(page)).boardLine, 'Συνδέσου για να μπεις στο leaderboard');
+    }));
+
+    it('signed in: a ticket for the level as the run starts, the run sent once against it, and the place shown', () => withPage({ ...DESK, member: true }, async (page) => {
+        const log = await fakeBoard(page, ranked);
+        await openGame(page);   // MEDIUM: on HARD every enemy attacks, and the Orange Bot's ball turns RAMs away
+        await page.evaluate(async () => (await import('/game/main.js')).testQuiet());
+        await settle(page);
+        // one enemy down, so the kills sent are not just a zero
+        await spawnEnemy(page, 'orangeBot', 760);
+        for (const end = Date.now() + 6000; Date.now() < end && (await gameState(page)).killed < 1;) {
+            await page.keyboard.press('KeyJ');
+            await page.waitForTimeout(450);
+        }
+        await page.evaluate(async () => (await import('/game/main.js')).testWarp(610));
+        await die(page);
+        await waitState(page, (s) => !!s.board && s.board.state === 'ranked', 3000);
+        const s = await gameState(page);
+        const posts = log.filter(l => l.method === 'POST');
+        assert.deepEqual(posts.map(l => l.what), ['run', 'score']);
+        assert.deepEqual(posts[0].body, { level: 'medium' });
+        assert.equal(posts[0].auth, 'Bearer member-token');
+        assert.ok(posts[1].body.distance >= 610, JSON.stringify(posts[1].body));
+        assert.ok(posts[1].body.kills >= 1 && posts[1].body.score >= 10, JSON.stringify(posts[1].body));
+        assert.deepEqual(posts[1].body, { runId: 'a'.repeat(24), score: s.score, distance: Math.floor(s.distance / 30), kills: s.killed });
+        assert.equal(s.boardLine, 'Leaderboard: #3 · νέο καλύτερό σου!');
+    }));
+
+    it('the GAME OVER screen is drawn again when the answer comes: the line shows on the canvas', () => withPage({ ...DESK, member: true }, async (page) => {
+        let release;
+        const late = new Promise(r => { release = r; });
+        await fakeBoard(page, { run: ranked.run, score: async () => { await late; return ranked.score(); } });
+        await openGame(page);
+        await die(page);
+        await waitState(page, (s) => s.over === true && !!s.board && s.board.state === 'sending', 3000);
+        // the lime of a new best, in the band of that line (y 336 of 540), only once the answer is in
+        const lime = () => page.evaluate(() => {
+            const c = document.querySelector('.rr-canvas'), d = c.getContext('2d').getImageData(280, 322, 400, 20).data;
+            let n = 0;
+            for (let i = 0; i < d.length; i += 4) if (d[i + 1] > 200 && d[i] > 130 && d[i] < 190 && d[i + 2] < 90) n++;
+            return n;
+        });
+        assert.equal(await lime(), 0);
+        release();
+        await waitState(page, (s) => !!s.board && s.board.state === 'ranked', 3000);
+        await page.waitForTimeout(100);
+        assert.ok(await lime() > 30, 'the line is drawn');
+    }));
+
+    for (const [name, answers, state, line] of [
+        ['a server that is down', { run: 'abort' }, 'offline', 'Leaderboard: δεν στάλθηκε (χωρίς σύνδεση)'],
+        ['a refused score', { run: ranked.run, score: () => [422, { code: 'IMPLAUSIBLE' }] }, 'refused', 'Leaderboard: αυτό το σκορ δεν μετρήθηκε'],
+        ['an unverified email', { run: () => [403, { code: 'EMAIL_NOT_VERIFIED' }] }, 'unverified', 'Επιβεβαίωσε το email σου για να μπεις στο leaderboard'],
+        ['a session that has ended', { run: () => [401, { error: 'expired' }] }, 'guest', 'Συνδέσου για να μπεις στο leaderboard']
+    ]) {
+        it(`${name}: said plainly at GAME OVER, and a new run starts as always`, () => withPage({ ...DESK, member: true }, async (page) => {
+            const log = await fakeBoard(page, answers);
+            const level = state === 'unverified' ? 'insane' : 'medium';
+            await openGame(page, level);
+            await die(page);
+            // (waitState sends its test as text: it cannot see this loop's state)
+            let s = null;
+            for (const end = Date.now() + 3000; Date.now() < end; await page.waitForTimeout(30)) { s = await gameState(page); if (s.board && s.board.state === state) break; }
+            assert.equal(s.board && s.board.state, state);
+            assert.equal(s.boardLine, line);
+            if (state !== 'refused') assert.deepEqual(log.filter(l => l.method === 'POST').map(l => l.what), ['run'], 'no score without a ticket');
+            assert.deepEqual(log.find(l => l.what === 'run').body, { level }, 'the ticket is for the level played');
+            await page.waitForTimeout(800);
+            await page.keyboard.press('Space');
+            await waitState(page, (s) => s.over === false && s.board === null, 2000);
+        }));
+    }
+
+    it('an answer that comes after a new run has started is not shown on it', () => withPage({ ...DESK, member: true }, async (page) => {
+        let release;
+        const late = new Promise(r => { release = r; });
+        await fakeBoard(page, { run: ranked.run, score: async () => { await late; return ranked.score(); } });
+        await openGame(page);
+        await die(page);
+        await waitState(page, (s) => s.over === true && !!s.board && s.board.state === 'sending', 3000);
+        await page.waitForTimeout(800);
+        await page.keyboard.press('Space');
+        await waitState(page, (s) => s.over === false, 2000);
+        release();
+        await page.waitForTimeout(300);
+        assert.equal((await gameState(page)).board, null);
+    }));
+});
+
+// The server refuses a score no run could reach (codex-backend src/lib/ramrush.js LIMITS). Those limits copy
+// the game's numbers: if the game gets faster or its enemies denser or richer, a real player would be
+// refused. This fails first, so the server's limits are raised together with the game.
+describe('RAM RUSH: the game stays within what the leaderboard server accepts', () => {
+    const SERVER = { metresPerSecond: 30, metresPerKill: 10, enemyScore: 25, bossScore: 200, bossEveryM: 600 };
+    it('top speed, enemy spacing, points and boss spacing are all inside the server limits', async () => {
+        const c = await import('../game/config.js');
+        const top = Math.max(...Object.values(c.LEVELS).map(L => L.speed[1]), c.DIFFICULTY.speed[1]);
+        const sprint = Math.max(1, ...Object.values(c.POWERUPS).map(p => p.sprint || 1));
+        assert.ok(top * sprint / c.PX_PER_M <= SERVER.metresPerSecond, `${top * sprint / c.PX_PER_M} m/s`);
+        const gap = c.SPAWNS.gapM[0] * c.DIFFICULTY.gapScale[1] * Math.min(...Object.values(c.LEVELS).map(L => L.gap));
+        assert.ok(gap >= SERVER.metresPerKill, `${gap} m between enemies`);
+        const kinds = Object.values(c.ENEMIES);
+        const rich = kinds.filter(e => e.score > SERVER.enemyScore);
+        assert.ok(rich.length <= 1, 'only the boss is worth more than 25');
+        assert.ok(rich.every(e => e.score <= SERVER.bossScore), 'the boss at most 200');
+        assert.ok(Math.min(...Object.values(c.LEVELS).map(L => L.bossEveryM)) >= SERVER.bossEveryM);
+    });
+    it("the numbers above are the server's own, when its repo sits next to this one", async (t) => {
+        const fs = await import('node:fs');
+        const { fileURLToPath } = await import('node:url');
+        const file = fileURLToPath(new URL('../../codex-backend/src/lib/ramrush.js', import.meta.url));
+        if (!fs.existsSync(file)) { t.skip('codex-backend is not next to this repo'); return; }
+        const { createRequire } = await import('node:module');
+        const { LIMITS } = createRequire(import.meta.url)(file);
+        for (const [k, v] of Object.entries(SERVER)) assert.equal(LIMITS[k], v, k);
+    });
+});
