@@ -2849,6 +2849,29 @@ describe('RAM RUSH: coins (6b), and PSU Surge (4b)', () => {
         assert.equal(s.hearts.stats.m, Math.floor(s.distance / 30));
     }));
 
+    it('the ring is soft and low, rises only a little, and never comes faster than its gap: coins taken together ring once', () => withPage(DESK, async (page) => {
+        await openSettled(page);
+        // every coin ring, with its volume and pitch and when (game sound object, wrapped)
+        await page.evaluate(async () => {
+            const a = (await import('/game/main.js')).testAudio();
+            const play = a.play;
+            window.rings = [];
+            a.play = (name, o = {}) => { if (name === 'coin') window.rings.push({ t: performance.now(), ...o }); return play(name, o); };
+        });
+        // two rows on the same spot: ten coins, taken two at a time
+        await coinsRow(page, 420, 5, 40);
+        await coinsRow(page, 420, 5, 40);
+        await waitState(page, (s) => s.coins === 10, 4000);
+        const { rings, C } = await page.evaluate(async () => ({ rings: window.rings, C: (await import('/game/config.js')).COIN_SOUND }));
+        assert.ok(rings.length >= 4 && rings.length <= 6, `${rings.length} rings for 10 coins`);
+        for (const r of rings) {
+            assert.equal(r.volume, C.volume);
+            assert.ok(r.rate >= C.rate && r.rate <= C.rate + C.steps * C.step + 1e-9, `rate ${r.rate}`);
+        }
+        assert.ok(C.volume <= 0.6 && C.rate < 1 && C.steps * C.step <= 0.15, 'softer and lower than before');
+        for (let i = 1; i < rings.length; i++) assert.ok(rings[i].t - rings[i - 1].t >= C.gap * 1000 * 0.8, `${(rings[i].t - rings[i - 1].t).toFixed(0)} ms apart`);
+    }));
+
     it('a high row is out of reach running; a jump takes it', () => withPage(DESK, async (page) => {
         await openSettled(page);
         await coinsRow(page, 600, 4, 150);
@@ -3381,4 +3404,60 @@ describe('RAM RUSH: the game stays within what the leaderboard server accepts', 
         const { LIMITS } = createRequire(import.meta.url)(file);
         for (const [k, v] of Object.entries(SERVER)) assert.equal(LIMITS[k], v, k);
     });
+});
+
+// The game runs right, so the hero faces right in every frame (the moves in the air were once drawn facing
+// left: asked 2026-11-30). Read from the picture itself: the skin of his face lies right of his head's middle.
+describe('RAM RUSH: the hero faces the way he runs', () => {
+    it('in every frame, on the road and in the air, his face is on the right of his head', () => withPage(DESK, async (page) => {
+        await page.goto(site.url + 'game/assets/sprites.json');
+        const out = await page.evaluate(async () => {
+            const { PACKED } = await import('/game/config.js');
+            const map = await (await fetch('/game/assets/sprites.json')).json();
+            const img = new Image(); img.src = '/game/assets/sprites.webp'; await img.decode();
+            const k = PACKED.sprites, res = {};
+            for (const [name, f] of Object.entries(map)) {
+                if (name === 'drone') continue;
+                const w = Math.round(f.w * k), h = Math.round(f.h * k), top = Math.floor(h * 0.4);
+                const c = document.createElement('canvas'); c.width = w; c.height = top;
+                const ctx = c.getContext('2d');
+                ctx.drawImage(img, Math.round(f.x * k), Math.round(f.y * k), w, top, 0, 0, w, top);
+                const d = ctx.getImageData(0, 0, w, top).data;
+                let all = 0, allX = 0, skin = 0, skinX = 0;
+                for (let i = 0; i < d.length; i += 4) {
+                    if (d[i + 3] <= 128) continue;
+                    const x = (i / 4) % w, r = d[i], g = d[i + 1], b = d[i + 2];
+                    all++; allX += x;
+                    if (r > 180 && g > 120 && b > 80 && r > g + 15 && g > b) { skin++; skinX += x; }
+                }
+                res[name] = skin > 40 ? +(skinX / skin - allX / all).toFixed(1) : null;
+            }
+            return res;
+        });
+        assert.ok(Object.keys(out).length >= 14, Object.keys(out).join());
+        for (const [name, dx] of Object.entries(out)) assert.ok(dx !== null && dx > 4, `${name}: face ${dx} px from the head's middle`);
+    }));
+});
+
+// Quick clicks in the game (throws, double jumps) used to select the page behind it, painting it blue
+// (asked 2026-11-30): while the game is open nothing of the page can be selected; closed, all is as it was.
+describe('RAM RUSH: clicks in the game never select the page behind', () => {
+    it('triple clicks on the game and double clicks beside it select nothing; once closed, the page selects again', () => withPage(DESK, async (page) => {
+        // something already selected before: it goes as the game opens
+        await page.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('h1, h2, p')); getSelection().addRange(r); });
+        assert.notEqual(await page.evaluate(() => getSelection().toString()), '');
+        await openGame(page);
+        assert.equal(await page.evaluate(() => getSelection().toString()), '', 'cleared as the game opens');
+        const c = await page.locator('.rr-canvas').boundingBox();
+        // (a selection of elements has no text, yet the browser paints it blue: what counts is that there is none)
+        const none = () => page.evaluate(() => getSelection().isCollapsed);
+        for (const [x, y, where] of [[c.x + c.width / 2, c.y + c.height / 2, 'the game'], [c.x + 200, c.y - 25, 'its title bar'],
+            [c.x - 4, c.y + 100, 'its frame'], [20, 450, 'the page left'], [1420, 450, 'the page right'], [700, 880, 'the page below']]) {
+            for (let i = 0; i < 6; i++) await page.mouse.click(x, y, { clickCount: (i % 3) + 1, delay: 10 });
+            assert.equal(await none(), true, `quick clicks on ${where} selected something`);
+        }
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !document.getElementById('rr-overlay'));
+        assert.notEqual(await page.evaluate(() => getComputedStyle(document.body).userSelect), 'none', 'the page selects again');
+    }));
 });

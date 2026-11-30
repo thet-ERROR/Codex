@@ -88,6 +88,8 @@ for name, (f, half, sc) in MOVES.items():
     im = Image.open(AIR / f'{f}.png').convert('RGBA')
     if half is not None: im = im.crop((half * im.width // 2, 0, (half + 1) * im.width // 2, im.height))
     im = im.crop(im.getchannel('A').point(lambda a: 255 if a > 40 else 0).getbbox())
+    # these poses were drawn facing left; the run, and the game, go right (asked 2026-11-30)
+    im = im.transpose(Image.FLIP_LEFT_RIGHT)
     moves[name] = im.resize((round(im.width * sc), round(im.height * sc)), Image.LANCZOS)
 pieces = {**run, **moves}                        # (the old renders' own hero poses are no longer drawn)
 rgba, _, dmask = cutout(DRONE_FROM)
