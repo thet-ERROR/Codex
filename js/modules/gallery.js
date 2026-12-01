@@ -581,21 +581,26 @@ function finishClose() {
     if (closing) closing.done();
 }
 
+// The part's icon in the component window (Phosphor duotone; every one is in css/base/phosphor.css)
+const SPEC_ICONS = { cpu: 'ph-cpu', gpu: 'ph-graphics-card', ram: 'ph-memory', ssd: 'ph-hard-drives', mobo: 'ph-circuitry', psu: 'ph-lightning', case: 'ph-desktop-tower' };
+
+// The (i) beside a spec on the card's back: what this system has, what the part does in plain words (always
+// there, so the window is never empty), and the admin's own note on this system's part when there is one
 export function openSpecInfo(key) {
     const pc = state.currentGalleryPC;
     if(!pc) return;
-    
-    const titleEl = document.getElementById('spec-info-title');
-    const descEl = document.getElementById('spec-info-desc');
-
-    if(titleEl) titleEl.innerText = t('specInfoTitle', { key: key.toUpperCase() });
-    
-    if(pc.specDetails && pc.specDetails[key]) {
-        if(descEl) descEl.innerText = pc.specDetails[key];
-    } else {
-        if(descEl) descEl.innerText = "Detailed specifications for this component will be provided by the admin soon.";
-    }
-    
+    const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+    const names = t('specName'), what = t('specWhat');
+    set('spec-info-title', (names && names[key]) || t('specInfoTitle', { key: key.toUpperCase() }));
+    set('spec-info-value', (pc.specs && pc.specs[key]) || '');
+    set('spec-info-what', (what && what[key]) || '');
+    const ico = document.getElementById('spec-info-ico');
+    if (ico) ico.className = 'ph-duotone ' + (SPEC_ICONS[key] || 'ph-cpu');
+    // specDetails is a Map on the server: it arrives as a plain object
+    const note = pc.specDetails && typeof pc.specDetails[key] === 'string' ? pc.specDetails[key].trim() : '';
+    set('spec-info-desc', note);
+    const noteBox = document.getElementById('spec-info-note');
+    if (noteBox) noteBox.hidden = !note;
     if(window.openModal) window.openModal('spec-info-modal');
 }
 

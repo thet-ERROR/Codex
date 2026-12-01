@@ -41,6 +41,9 @@ const LAYERS = [
     ['road', 1.00, 180, 612]
 ];
 
+// How dark the menu picture goes under each screen (drawMenu)
+const MENU_DIM = { levels: 0.72, boards: 0.9 };
+
 // The level cards' emblems (inline SVG, drawn in the level's colour by CSS): a shield, a flame, a skull
 const EMBLEMS = {
     medium: '<svg viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5.2 3.4 9.6 8 11 4.6-1.4 8-5.8 8-11V5l-8-3Zm-1.2 13.6-3.5-3.5 1.4-1.4 2.1 2.1 4.6-4.6 1.4 1.4-6 6Z"/></svg>',
@@ -176,7 +179,7 @@ body.rr-playing { user-select: none !important; -webkit-user-select: none !impor
     border: 2px solid transparent; border-radius: 999px; font: 800 max(12px, calc(var(--u) * 1.5)) system-ui, sans-serif; letter-spacing: 1px; }
 .rr-tab[aria-selected="true"] { border-color: var(--c); box-shadow: 0 0 calc(var(--u) * 1.6) var(--c); }
 .rr-tab:hover, .rr-tab:focus-visible { outline: none; border-color: var(--c); }
-.rr-table { width: 62%; max-height: 52%; overflow-y: auto; margin: 0; padding: calc(var(--u) * 0.6) calc(var(--u) * 1.6); list-style: none;
+.rr-table { width: 62%; max-height: 52%; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: calc(var(--u) * 0.6) calc(var(--u) * 1.6); list-style: none;
     background: rgba(13, 12, 29, 0.85); border: 1px solid rgba(34, 211, 238, 0.35); border-radius: calc(var(--u) * 1.2);
     font: 600 max(12px, calc(var(--u) * 1.5))/1.6 system-ui, sans-serif; }
 .rr-table li { display: grid; grid-template-columns: 3em 1fr 5em 5.5em; gap: calc(var(--u) * 1); font-variant-numeric: tabular-nums; }
@@ -606,16 +609,18 @@ export async function open() {
     };
 
     // The menu's screens (plan §9). The picture is drawn on the canvas; the buttons are the DOM's over it.
+    // dim: how far the picture goes under the screen on it. The board's rows sit where the picture's own
+    // buttons are painted, so it goes nearly dark there: those words must not read as buttons (2026-12-01).
     function drawMenu(dim) {
         ctx.drawImage(g.menuImage, 0, 0, W, H);
-        if (dim) { ctx.fillStyle = 'rgba(13, 12, 29, 0.72)'; ctx.fillRect(0, 0, W, H); }
+        if (dim) { ctx.fillStyle = `rgba(13, 12, 29, ${dim})`; ctx.fillRect(0, 0, W, H); }
     }
     function showScreen(mode) {
         g.mode = mode;
         menu.hidden = !!g.upright;
         mainEl.hidden = mode !== 'menu'; levelsEl.hidden = mode !== 'levels'; boardsEl.hidden = mode !== 'boards'; toMenuBtn.hidden = true;
         if (g.upright) { hud.rotate(); return; }
-        drawMenu(mode !== 'menu');
+        drawMenu(MENU_DIM[mode] || 0);
         if (mode === 'boards') { showBoard(g.boardTab || levelId(), true); return; }
         if (mode === 'levels') {
             // each level: what it is, from its numbers, and the record on it

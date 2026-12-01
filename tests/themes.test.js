@@ -1,4 +1,4 @@
-// The six themes (css/base/themes.css, js/modules/themes.js): which one is on, who can wear which, what an
+// The five themes (css/base/themes.css, js/modules/themes.js): which one is on, who can wear which, what an
 // old browser holds from the thirteen-colour days, and that every theme stays readable (axe contrast) on the
 // windows that carry the most colour. Run from this folder: npm test
 
@@ -25,32 +25,38 @@ const unlockAll = (page) => page.evaluate(() => window.applyThemeData(['inferno'
 
 // The accent and the window colour each theme must put on the page (the values of css/base/themes.css)
 const LOOK = {
-    graphite: { accent: 'rgb(196 228 110)', window: 'rgb(148 163 184)' },
-    phoenix: { accent: 'rgb(204 255 0)', window: 'rgb(176 38 255)' },
     nebula:  { accent: 'rgb(192 132 252)', window: 'rgb(176 38 255)' },
+    graphite: { accent: 'rgb(196 228 110)', window: 'rgb(148 163 184)' },
     inferno: { accent: 'rgb(255 170 0)', window: 'rgb(255 94 0)' },
     arctic:  { accent: 'rgb(143 232 255)', window: 'rgb(56 189 248)' },
     phantom: { accent: 'rgb(233 228 255)', window: 'rgb(232 121 249)' }
 };
 
 describe('themes: the start and the switch', () => {
-    it('a new visitor gets Graphite, the clean matte look, with no neon glow', () => withPage({}, async (page) => {
-        assert.equal(await on(page), 'graphite');
-        assert.equal(await token(page, '--neon-green'), LOOK.graphite.accent);
-        assert.equal(await token(page, '--s-purple'), LOOK.graphite.window);
-        assert.equal(await token(page, '--glow'), '0');
+    it('a new visitor gets Nebula, the violet one, and the browser bar wears its violet', () => withPage({}, async (page) => {
+        assert.equal(await on(page), 'nebula');
+        assert.equal(await token(page, '--neon-green'), LOOK.nebula.accent);
+        assert.equal(await token(page, '--s-purple'), LOOK.nebula.window);
+        assert.equal(await token(page, '--glow'), '0.6');
+        assert.equal(await page.evaluate(() => document.querySelector('meta[name="theme-color"]').content), '#b026ff');
     }));
 
-    it('a saved theme is on before the first paint, so a returning visitor never sees the default flash', () => withPage({
-        storage: { codex_theme_id: 'phoenix' },
-        // Records the theme at the moment <body> starts, before any module script has run
-        initScript: `new MutationObserver((m, o) => { if (document.body) { window.__themeAtBody = document.documentElement.dataset.theme || 'none'; o.disconnect(); } }).observe(document, { childList: true, subtree: true });`
-    }, async (page) => {
-        assert.equal(await page.evaluate(() => window.__themeAtBody), 'phoenix');
+    it('before any script, the plain page is already Nebula: a new visitor never sees another look flash', () => withPage({}, async (page) => {
+        await page.evaluate(() => { delete document.documentElement.dataset.theme; });
+        assert.equal(await token(page, '--neon-green'), LOOK.nebula.accent);
         assert.equal(await token(page, '--glow'), '0.6');
     }));
 
-    it('Graphite is matte: a dimmed grey background and a flat, solid main button; Phoenix keeps its gradient', () => withPage({}, async (page) => {
+    it('a saved theme is on before the first paint, so a returning visitor never sees the default flash', () => withPage({
+        storage: { codex_theme_id: 'graphite' },
+        // Records the theme at the moment <body> starts, before any module script has run
+        initScript: `new MutationObserver((m, o) => { if (document.body) { window.__themeAtBody = document.documentElement.dataset.theme || 'none'; o.disconnect(); } }).observe(document, { childList: true, subtree: true });`
+    }, async (page) => {
+        assert.equal(await page.evaluate(() => window.__themeAtBody), 'graphite');
+        assert.equal(await token(page, '--glow'), '0');
+    }));
+
+    it('Graphite is matte: a dimmed grey background and a flat, solid main button; Nebula keeps its gradient', () => withPage({ storage: { codex_theme_id: 'graphite' } }, async (page) => {
         const look = () => page.evaluate(() => ({
             bg: getComputedStyle(document.querySelector('.bg-layer')).filter,
             button: getComputedStyle(document.querySelector('.tc-actions .btn-card-inspect')).backgroundImage
@@ -61,14 +67,14 @@ describe('themes: the start and the switch', () => {
         const matte = await look();
         assert.match(matte.bg, /saturate\(0\.2\)$/);
         assert.equal(matte.button, 'none');
-        await page.evaluate(() => window.setTheme('phoenix'));
+        await page.evaluate(() => window.setTheme('nebula'));
         await settled(/^brightness\([\d.]+\)$/);
         const neon = await look();
         assert.doesNotMatch(neon.bg, /saturate/);
         assert.match(neon.button, /gradient/);
     }));
 
-    // Graphite is also the plain :root, so whatever it sets reaches every theme unless the theme sets it back
+    // Graphite sets the icon filter its own way; every other theme must set it back
     it('only Graphite turns the neon sidebar icons grey; every other theme keeps their colour', () => withPage({}, async (page) => {
         await unlockAll(page);
         for (const id of Object.keys(LOOK)) {
@@ -98,18 +104,19 @@ describe('themes: the start and the switch', () => {
         assert.equal(await page.evaluate(() => window.setTheme('inferno')), false);
         assert.match(await page.locator('#toast-container .toast').first().textContent(), /Inferno.*Daily Wheel/i);
         assert.equal(await page.evaluate(() => window.setTheme('arctic')), false);
-        assert.equal(await on(page), 'graphite');
-        assert.equal(await page.evaluate(() => window.setTheme('nebula')), true);
         assert.equal(await on(page), 'nebula');
+        assert.equal(await page.evaluate(() => window.setTheme('graphite')), true);
+        assert.equal(await on(page), 'graphite');
         assert.equal(await page.evaluate(() => window.setTheme('nope')), false);
+        assert.equal(await page.evaluate(() => window.setTheme('phoenix')), false, 'the retired one is no theme');
     }));
 
     it('the choice survives a reload, and the browser bar takes the window colour', () => withPage({}, async (page) => {
-        await page.evaluate(() => window.setTheme('nebula'));
-        assert.equal(await page.evaluate(() => document.querySelector('meta[name="theme-color"]').content), '#b026ff');
+        await page.evaluate(() => window.setTheme('graphite'));
+        assert.equal(await page.evaluate(() => document.querySelector('meta[name="theme-color"]').content), '#94a3b8');
         await page.reload();
         await page.waitForSelector('#startup-overlay.hidden', { state: 'attached', timeout: 15000 });
-        assert.equal(await on(page), 'nebula');
+        assert.equal(await on(page), 'graphite');
     }));
 });
 
@@ -119,9 +126,9 @@ describe('themes: what an old browser holds from the thirteen colours', () => {
         ['a won rank colour opens Arctic, and the colour "phantom" is Arctic, not the secret theme', { codex_unlocked_colors: '["phantom"]', codex_theme: '#e9e4ff' }, 'arctic', ['arctic']],
         ['the old secret colour opens Phantom', { codex_unlocked_colors: '["cheatCode"]', codex_theme: '#ff0a54' }, 'phantom', ['phantom']],
         ['the old purple becomes Nebula', { codex_theme: '#b026ff' }, 'nebula', []],
-        ['the old lime stays Phoenix', { codex_theme: '#ccff00' }, 'phoenix', []],
-        ['an old free colour with no new twin (cyan) falls back to Phoenix', { codex_theme: '#00f0ff' }, 'phoenix', []],
-        ['a locked colour that was never won falls back to the default (Graphite), nothing is handed out', { codex_theme: '#ff5e00' }, 'graphite', []]
+        ['the old lime (Phoenix\'s colour) becomes Nebula', { codex_theme: '#ccff00' }, 'nebula', []],
+        ['an old free colour with no new twin (cyan) falls back to Nebula', { codex_theme: '#00f0ff' }, 'nebula', []],
+        ['a locked colour that was never won falls back to the default (Nebula), nothing is handed out', { codex_theme: '#ff5e00' }, 'nebula', []]
     ];
     for (const [name, storage, theme, unlocked] of cases) {
         it(name, () => withPage({ storage }, async (page) => {
@@ -132,15 +139,28 @@ describe('themes: what an old browser holds from the thirteen colours', () => {
     }
 });
 
+describe('themes: the retired Phoenix', () => {
+    it('a browser that had Phoenix on wears Nebula, saved as such for the next visit', () => withPage({
+        storage: { codex_theme_id: 'phoenix' },
+        initScript: `new MutationObserver((m, o) => { if (document.body) { window.__themeAtBody = document.documentElement.dataset.theme || 'none'; o.disconnect(); } }).observe(document, { childList: true, subtree: true });`
+    }, async (page) => {
+        // the <head> script does not know Phoenix: the plain page (Nebula) shows, never a broken mix
+        assert.equal(await page.evaluate(() => window.__themeAtBody), 'none');
+        assert.equal(await on(page), 'nebula');
+        assert.equal(await page.evaluate(() => localStorage.getItem('codex_theme_id')), 'nebula');
+        assert.equal(await token(page, '--neon-green'), LOOK.nebula.accent);
+        // (the next visit's first paint: a saved 'nebula' is on before <body>, the same path as the Graphite test above)
+    }));
+});
+
 describe('themes: the settings window', () => {
-    it('lists the six themes, the clean one first, with the secret one hidden, locks on the two that are won, and the current one marked', () => withPage({}, async (page) => {
+    it('lists the five themes, the two free ones first (Nebula, then Graphite), with the secret one hidden, locks on the two that are won, and the current one marked', () => withPage({}, async (page) => {
         await page.evaluate(() => window.openModal('settings-modal'));
         await page.waitForTimeout(450);
         const cards = await page.evaluate(() => [...document.querySelectorAll('.theme-card')].map(c => ({ id: c.dataset.themeId, hidden: c.hidden, locked: c.classList.contains('locked'), pressed: c.getAttribute('aria-pressed') })));
         assert.deepEqual(cards, [
-            { id: 'graphite', hidden: false, locked: false, pressed: 'true' },
-            { id: 'phoenix', hidden: false, locked: false, pressed: 'false' },
-            { id: 'nebula', hidden: false, locked: false, pressed: 'false' },
+            { id: 'nebula', hidden: false, locked: false, pressed: 'true' },
+            { id: 'graphite', hidden: false, locked: false, pressed: 'false' },
             { id: 'inferno', hidden: false, locked: true, pressed: 'false' },
             { id: 'arctic', hidden: false, locked: true, pressed: 'false' },
             { id: 'phantom', hidden: true, locked: true, pressed: 'false' }
@@ -150,12 +170,12 @@ describe('themes: the settings window', () => {
     it('a tap switches the theme, on a phone too, with a target big enough for a thumb', () => withPage({ width: 390, height: 844, mobile: true }, async (page) => {
         await page.evaluate(() => window.openModal('settings-modal'));
         await page.waitForTimeout(450);
-        const box = await page.locator('.theme-card[data-theme-id="nebula"]').boundingBox();
+        const box = await page.locator('.theme-card[data-theme-id="graphite"]').boundingBox();
         assert.ok(box.height >= 44, `card is ${box.height}px tall`);
-        await page.locator('.theme-card[data-theme-id="nebula"]').scrollIntoViewIfNeeded();
-        await page.locator('.theme-card[data-theme-id="nebula"]').click();
-        assert.equal(await on(page), 'nebula');
-        assert.equal(await page.locator('.theme-card[data-theme-id="nebula"]').getAttribute('aria-pressed'), 'true');
+        await page.locator('.theme-card[data-theme-id="graphite"]').scrollIntoViewIfNeeded();
+        await page.locator('.theme-card[data-theme-id="graphite"]').click();
+        assert.equal(await on(page), 'graphite');
+        assert.equal(await page.locator('.theme-card[data-theme-id="graphite"]').getAttribute('aria-pressed'), 'true');
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     }));
 
@@ -173,12 +193,12 @@ describe('themes: the terminal', () => {
     it('`color` lists the themes, a locked one has a lock, and a name switches to it', () => withPage({}, async (page) => {
         await run(page, 'color');
         const chips = await page.evaluate(() => [...document.querySelectorAll('#cli-output .cli-chip')].map(c => c.textContent));
-        assert.deepEqual(chips, ['graphite', 'phoenix', 'nebula', 'inferno \u{1F512}', 'arctic \u{1F512}']);
-        await run(page, 'color nebula');
-        assert.equal(await on(page), 'nebula');
+        assert.deepEqual(chips, ['nebula', 'graphite', 'inferno \u{1F512}', 'arctic \u{1F512}']);
+        await run(page, 'color graphite');
+        assert.equal(await on(page), 'graphite');
         await run(page, 'color inferno');
         assert.match(await out(page), /Inferno is locked/);
-        assert.equal(await on(page), 'nebula');
+        assert.equal(await on(page), 'graphite');
     }));
 
     it('the old colour names still work and land on their theme', () => withPage({}, async (page) => {
@@ -189,6 +209,11 @@ describe('themes: the terminal', () => {
         assert.equal(await on(page), 'nebula');
         await run(page, 'color ultraviolet');
         assert.equal(await on(page), 'arctic');
+        await run(page, 'color phoenix');
+        assert.equal(await on(page), 'nebula', 'the retired name lands on Nebula');
+        await run(page, 'color arctic');
+        await run(page, 'color lime');
+        assert.equal(await on(page), 'nebula');
     }));
 
     it('hack mode paints the accent matrix green over any theme, and ends cleanly', () => withPage({ storage: { codex_theme_id: 'nebula' } }, async (page) => {

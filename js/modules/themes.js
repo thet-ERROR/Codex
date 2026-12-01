@@ -1,6 +1,6 @@
 // js/modules/themes.js
 //
-// The six themes (css/base/themes.css): which one is on, which ones this visitor can wear, and how a locked
+// The five themes (css/base/themes.css): which one is on, which ones this visitor can wear, and how a locked
 // one tells you where to win it. The server decides who has what (codex-backend src/lib/themes.js) and sends
 // the list as `unlockedThemes` with /me, /wheel, the spin and the profile; this file only keeps it, in the
 // browser too so a visitor without an account (the Konami code) keeps what they found.
@@ -40,6 +40,9 @@ export function migrateLegacy() {
 function startingTheme() {
     const saved = safeGet(KEY_THEME);
     if (saved && CONFIG.THEMES[saved]) return saved;
+    // A theme that was retired: its successor, saved in its place so the next visit's <head> script knows it
+    const next = saved && CONFIG.RETIRED_THEMES[saved];
+    if (next) { safeSet(KEY_THEME, next); return next; }
     const oldHex = (safeGet('codex_theme') || '').toLowerCase();
     return CONFIG.LEGACY_COLOR_THEME[oldHex] || CONFIG.DEFAULT_THEME;
 }

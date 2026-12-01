@@ -90,12 +90,6 @@
 .theme-card.current { border-color: var(--s-purple); background: var(--s-soft); box-shadow: 0 0 0 1px var(--s-purple), 0 0 16px rgb(var(--v-main) / calc(0.35 * var(--glow))); }
 .theme-card.current .theme-check { display: block; color: var(--s-purple); }
 
-/* The clean theme: one wide row, the preview on the left and a line on what it is for */
-.theme-card.theme-clean { flex-direction: row; align-items: center; gap: 14px; padding: 12px 44px 12px 12px; }
-.theme-clean .theme-prev { flex: none; width: 64px; }
-.theme-clean .theme-tag { color: var(--neon-green); font-weight: 700; }
-.theme-desc { color: #c3bdd6; font-size: 0.8rem; }
-.theme-clean .theme-check { top: 50%; right: 14px; transform: translateY(-50%); padding: 0; background: none; font-size: 1.3rem; }
 #settings-modal .set-note { margin: 14px 0 14px; color: #c3bdd6; }
 #settings-modal .set-note i { color: #c3bdd6; }
 

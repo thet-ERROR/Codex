@@ -3361,6 +3361,38 @@ describe('RAM RUSH: the leaderboard', () => {
         assert.ok(t.sh <= t.ch + 1 || t.oy === 'auto', JSON.stringify(t));
     }));
 
+    // Asked 2026-12-01 (the board on a phone): the menu picture's painted buttons sat readable behind the rows and
+    // Back, the site's toast landed in the middle of the table, and the smallest phones need the list to scroll
+    it('on the smallest phone held sideways: the picture goes dark under the board, a toast stays above the world, a finger scrolls the list', () => withPage({ width: 568, height: 320, mobile: true }, async (page) => {
+        const rows = Array.from({ length: 10 }, (_, i) => ({ rank: i + 1, username: `Player${i}`, score: 500 - i * 10, distance: 3000 - i * 100 }));
+        await fakeBoard(page, { board: () => [200, { rows, me: null }] });
+        await openMenu(page);
+        const light = () => page.evaluate(() => { const c = document.querySelector('.rr-canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2]; return s / (d.length / 4) / 3; });
+        const menuLight = await light();
+        await page.locator('.rr-board').click();
+        await waitRows(page, () => document.querySelectorAll('.rr-table li').length === 11);
+        const boardLight = await light();
+        assert.ok(boardLight < menuLight * 0.33, `picture under the board ${boardLight.toFixed(0)} vs the menu ${menuLight.toFixed(0)}`);
+        // a toast while the game is open: above the world, never over it
+        // two together (the site often has one up already): only the newest shows, so none reaches down
+        await page.evaluate(() => { window.showToast('FIRST TOAST', 'success'); window.showToast('TEST TOAST', 'achievement'); });
+        await page.waitForTimeout(700);   // its slide-in (0.5 s) over
+        const toast = await page.locator('#toast-container .toast', { hasText: 'TEST TOAST' }).boundingBox();
+        const canvas = await page.locator('.rr-canvas').boundingBox();
+        assert.ok(toast.y + toast.height <= canvas.y + 1, `toast ends at ${toast.y + toast.height}, the world starts at ${canvas.y}`);
+        const lowest = await page.evaluate(() => Math.max(...[...document.querySelectorAll('#toast-container .toast')].map(e => e.getBoundingClientRect().bottom)));
+        assert.ok(lowest <= canvas.y + 1, `a toast ends at ${lowest}, under the title bar`);
+        // the ten rows do not fit here: a finger drag scrolls them (CDP touch, as a phone sends it)
+        const t = await page.locator('.rr-table').boundingBox();
+        const x = t.x + t.width / 2, y0 = t.y + t.height - 8, y1 = t.y + 8;
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: y0 }] });
+        for (let i = 1; i <= 10; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y0 + (y1 - y0) * i / 10 }] }); await page.waitForTimeout(16); }
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await page.waitForFunction(() => document.querySelector('.rr-table').scrollTop > 0, null, { timeout: 2000 });
+        assert.equal(await page.evaluate(() => scrollY), 0, 'the page behind did not move');
+    }));
+
     it('an answer that comes after a new run has started is not shown on it', () => withPage({ ...DESK, member: true }, async (page) => {
         let release;
         const late = new Promise(r => { release = r; });

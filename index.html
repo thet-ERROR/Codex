@@ -4,11 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="PHOENIX CODEX: custom gaming PC χειροποίητα στη Θεσσαλονίκη. Διάλεξε έτοιμο σύστημα ή ψήφισε το επόμενο drop. Gaming, streaming και coding rigs με εγγύηση.">
-    <meta name="theme-color" content="#94a3b8">
+    <meta name="theme-color" content="#b026ff">
     <!-- The saved theme, on <html> before anything is painted: without it a returning visitor would see
-         the default (Graphite) for a moment and then their own theme, and the whole page would be styled
+         the default (Nebula) for a moment and then their own theme, and the whole page would be styled
          twice. js/modules/themes.js takes over from here (and falls back if the theme is no longer open). -->
-    <script>try { var th = localStorage.getItem('codex_theme_id'); if (/^(graphite|phoenix|nebula|inferno|arctic|phantom)$/.test(th || '')) document.documentElement.dataset.theme = th; } catch (e) {}</script>
+    <script>try { var th = localStorage.getItem('codex_theme_id'); if (/^(nebula|graphite|inferno|arctic|phantom)$/.test(th || '')) document.documentElement.dataset.theme = th; } catch (e) {}</script>
     <!-- Share previews (Instagram, WhatsApp, Facebook, Discord). og:image MUST be absolute: crawlers
          fetch it without knowing the page's URL, so a relative path resolves to nothing and every
          share showed up with no picture. Update the domain here when the site moves to its own. -->
@@ -611,15 +611,18 @@ Type 'help' for a list of commands.
     </div>
 
     <div class="modal-overlay" id="spec-info-modal">
-        <div class="modal-content" style="width:400px; text-align:center; border-color: var(--neon-purple);">
+        <!-- What a part is (the (i) beside a spec on the card's back, js/modules/gallery.js openSpecInfo): the part's
+             icon, what this system has, what the part does in plain words (always there), and the admin's own
+             note on this system's part when there is one -->
+        <div class="modal-content" style="width:420px;">
             <button type="button" class="close-modal" onclick="closeModal('spec-info-modal')" data-i18n-aria="closeLabel" aria-label="Close">X</button>
-            <div style="font-size: 3rem; color: var(--neon-purple); margin-bottom: 10px;">
-                <i class="ph-duotone ph-cpu"></i>
+            <h2 class="modal-title" id="spec-info-title">COMPONENT</h2>
+            <div class="spec-hero">
+                <span class="spec-ico" aria-hidden="true"><i class="ph-duotone ph-cpu" id="spec-info-ico"></i></span>
+                <div class="spec-have"><small data-i18n="specInThis">In this system</small><strong id="spec-info-value"></strong></div>
             </div>
-            <h2 class="modal-title" id="spec-info-title" style="color:var(--neon-purple); font-size: 1.5rem; letter-spacing: 2px;">COMPONENT INFO</h2>
-            <p class="modal-text" id="spec-info-desc" style="color: #ccc; font-size: 0.95rem; line-height: 1.6;">
-                Technical data incoming...
-            </p>
+            <p class="spec-what"><span class="spec-label" data-i18n="specWhatLabel">What it does</span><span id="spec-info-what"></span></p>
+            <p class="spec-note" id="spec-info-note" hidden><span class="spec-label" data-i18n="specNoteLabel">About this one</span><span id="spec-info-desc"></span></p>
         </div>
     </div>
 
@@ -649,23 +652,17 @@ Type 'help' for a list of commands.
                 <div class="set-section">
                     <div class="set-heading"><i class="ph-fill ph-palette" aria-hidden="true"></i><span data-i18n="themeLabel">THEME</span></div>
                     <div class="theme-opts" role="group" data-i18n-aria="themeLabel" aria-label="Theme">
-                        <!-- The clean one first and on its own: it is the readability choice, not one more colour -->
-                        <button type="button" class="theme-card theme-clean" data-theme-id="graphite" onclick="playClick(); setTheme('graphite')" aria-pressed="false">
-                            <span class="theme-prev" style="--c1:#c4e46e;--c2:#94a3b8;--c3:#1b1e23;" aria-hidden="true"><i></i><i></i></span>
-                            <span class="theme-text"><strong class="theme-name">Graphite</strong><small class="theme-tag" data-i18n="themeCleanTag">Clean · high contrast</small><small class="theme-desc" data-i18n="themeCleanDesc">Matte, no glow, easy to read</small></span>
-                            <i class="ph-bold ph-check theme-check" aria-hidden="true"></i>
-                        </button>
                         <p class="theme-group" data-i18n="themeGroupFree">Free</p>
                         <div class="theme-grid">
-                            <button type="button" class="theme-card" data-theme-id="phoenix" onclick="playClick(); setTheme('phoenix')" aria-pressed="false">
-                                <span class="theme-prev" style="--c1:#ccff00;--c2:#b026ff;--c3:#0f0a1c;" aria-hidden="true"><i></i><i></i></span>
-                                <span class="theme-text"><strong class="theme-name">Phoenix</strong><small class="theme-tag" data-i18n="themeNeon">Neon</small></span>
-                                <i class="ph-fill ph-lock-simple theme-lock" aria-hidden="true"></i>
-                                <i class="ph-bold ph-check theme-check" aria-hidden="true"></i>
-                            </button>
                             <button type="button" class="theme-card" data-theme-id="nebula" onclick="playClick(); setTheme('nebula')" aria-pressed="false">
                                 <span class="theme-prev" style="--c1:#c084fc;--c2:#b026ff;--c3:#0f0a1c;" aria-hidden="true"><i></i><i></i></span>
                                 <span class="theme-text"><strong class="theme-name">Nebula</strong><small class="theme-tag" data-i18n="themeNeon">Neon</small></span>
+                                <i class="ph-fill ph-lock-simple theme-lock" aria-hidden="true"></i>
+                                <i class="ph-bold ph-check theme-check" aria-hidden="true"></i>
+                            </button>
+                            <button type="button" class="theme-card" data-theme-id="graphite" onclick="playClick(); setTheme('graphite')" aria-pressed="false">
+                                <span class="theme-prev" style="--c1:#c4e46e;--c2:#94a3b8;--c3:#1b1e23;" aria-hidden="true"><i></i><i></i></span>
+                                <span class="theme-text"><strong class="theme-name">Graphite</strong><small class="theme-tag" data-i18n="themeCleanTag">Clean · high contrast</small></span>
                                 <i class="ph-fill ph-lock-simple theme-lock" aria-hidden="true"></i>
                                 <i class="ph-bold ph-check theme-check" aria-hidden="true"></i>
                             </button>
@@ -1041,7 +1038,7 @@ Type 'help' for a list of commands.
                 <li><i class="ph-bold ph-medal" aria-hidden="true"></i><span data-i18n="rankInfoXp">Earn XP from achievements: confirm your email, save systems to your wishlist, vote, write a review and more.</span></li>
                 <li><i class="ph-bold ph-trend-up" aria-hidden="true"></i><span data-i18n="rankInfoRank">Each rank has an XP threshold. The bar shows how far you are from the next one.</span></li>
                 <li><i class="ph-bold ph-gift" aria-hidden="true"></i><span data-i18n="rankInfoSpins">Some ranks give bonus wheel spins. They are saved for you and used after your 3 daily attempts, without delaying them.</span></li>
-                <li><i class="ph-bold ph-palette" aria-hidden="true"></i><span data-i18n="rankInfoColors">Some ranks unlock an accent colour — Ultraviolet, Arctic, Phantom — that you can only get this way, never on the wheel.</span></li>
+                <li><i class="ph-bold ph-palette" aria-hidden="true"></i><span data-i18n="rankInfoColors">Elite Agent (700 XP) unlocks the Arctic theme, which you can only get this way, never on the wheel.</span></li>
                 <li><i class="ph-bold ph-seal-check" aria-hidden="true"></i><span data-i18n="rankInfoBadge">Your rank shows as a badge on your profile and next to your name on the reviews you write while signed in.</span></li>
             </ol>
             <p class="rank-info-note"><i class="ph-bold ph-check-circle" aria-hidden="true"></i> <span data-i18n="rankInfoOnce">Each reward is given once — the first time you reach that rank.</span></p>
