@@ -14,6 +14,12 @@
 /* With a window open, its fields are where the bottom toasts would land (on a phone the login is a
    sheet at the bottom): the toasts come down from the top instead */
 body:has(.modal-overlay.active) #toast-container { top: max(16px, env(safe-area-inset-top)); bottom: auto; }
+/* RAM RUSH open (game/main.js marks the body): toasts go small to the very top, over the title bar, never over the
+   game's world or its leaderboard (on a phone held sideways bottom: 100px is the middle of the game) */
+body.rr-playing #toast-container { top: max(3px, env(safe-area-inset-top)); bottom: auto; }
+body.rr-playing .toast { padding: 4px 12px; font-size: 0.8rem; line-height: 1.2; min-height: 0; }
+/* one at a time there: a second one stacked under it would reach down into the game */
+body.rr-playing .toast:not(:last-child) { display: none; }
 
 /* No backdrop-filter: behind 95% black a blur can't be seen, and it re-renders the whole screen (ui-lock.css) */
 .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.95); z-index: 6000; display: none; align-items: center; justify-content: center; }
