@@ -1,4 +1,4 @@
-/* ===== The six themes =====
+/* ===== The five themes =====
    A theme is a set of colour tokens on <html data-theme="...">; every window, card and panel reads them, so
    switching is one attribute (setTheme, js/main.js). Nothing else changes between themes: layout, type and
    motion are the same.
@@ -10,30 +10,22 @@
      --v-bright / --v-pale / --v-soft / --v-mid / --v-deep   its lighter and deeper shades
      --v-pink     the second colour, the hot end of the gradients
      --s-bg1 / --s-bg2 / --s-panel   the dark surfaces of a window, tinted toward the theme
-     --v-cyan / --v-cyan-pale / --v-cyan-deep   the second side of the compare window (a cyan, in Phoenix and Nebula)
+     --v-cyan / --v-cyan-pale / --v-cyan-deep   the second side of the compare window (a cyan, in Nebula)
      --ico-hue    how far the violet neon icons (assets/icons/bar: gear, gift, share, star) are turned to match
                   (--ico-filter replaces the whole filter, for Graphite's grey)
      --glow       how strongly the neon glows: every coloured shadow and drop-shadow scales its opacity by it
                   (rgb(var(--v-main) / calc(.35 * var(--glow)))). 1 = full neon, 0 = matte. Black depth
                   shadows and 0-blur rings (borders) do not use it.
-   Graphite (clean, matte, strong contrast) is the default, also before any script runs (:root). Phoenix is
-   what the site looked like until Nov 2026 (lime on violet) and keeps the original values exactly. Free:
-   Graphite, Phoenix, Nebula. Inferno comes from the wheel, Arctic from a rank, Phantom from the Konami code
+   Nebula (violet) is the default, also before any script runs (:root). Free: Nebula and Graphite (clean,
+   matte, strong contrast). Phoenix (lime on violet, the look until Nov 2026) was retired in Dec 2026; a
+   browser that had it on wears Nebula (CONFIG.RETIRED_THEMES). Inferno comes from the wheel, Arctic from a rank, Phantom from the Konami code
    (the server decides who has what: codex-backend src/lib/themes.js). The saved theme is put on <html> by a
    few lines in index.html's <head>, before the first paint, so a returning visitor never sees the default flash. */
 
-:root[data-theme="phoenix"] {
-    --a-rgb: 204 255 0;
-    --v-main: 176 38 255; --v-bright: 192 77 255; --v-pale: 214 140 255; --v-soft: 168 85 247;
-    --v-mid: 124 58 237; --v-deep: 109 40 217; --v-pink: 255 61 166;
-    --s-bg1: #0f0a1c; --s-bg2: #08060f; --s-panel: #0d0a18;
-    --ico-hue: 0deg; --glow: 0.6; --ico-filter: initial;
-    --v-cyan: 34 211 238; --v-cyan-pale: 103 232 249; --v-cyan-deep: 6 182 212;
-}
-/* Graphite: clean and matte, the first look a new visitor gets. Charcoal surfaces, near-white text, one calm
+/* Graphite: clean and matte, the readability choice. Charcoal surfaces, near-white text, one calm
    accent, no glow or neon (--glow 0), the violet icons turned grey. Made for strong contrast and easy
    reading at any age; every text pair passes WCAG AA (tests/themes.test.js). */
-:root, :root[data-theme="graphite"] {
+:root[data-theme="graphite"] {
     --a-rgb: 196 228 110;
     --v-main: 148 163 184; --v-bright: 203 213 225; --v-pale: 226 232 240; --v-soft: 148 163 184;
     --v-mid: 71 85 105; --v-deep: 51 65 85; --v-pink: 203 213 225;
@@ -42,8 +34,9 @@
     --v-cyan: 125 175 230; --v-cyan-pale: 186 214 245; --v-cyan-deep: 80 140 205;
     --glow: 0;
 }
-/* Nebula: the violet of the sign-in and checkout windows everywhere, the accent too */
-:root[data-theme="nebula"] {
+/* Nebula: the violet of the sign-in and checkout windows everywhere, the accent too; the default, so the
+   plain :root as well. Graphite sets --glow and --ico-filter its own way; every other theme sets them back. */
+:root, :root[data-theme="nebula"] {
     --a-rgb: 192 132 252;
     --v-main: 176 38 255; --v-bright: 192 77 255; --v-pale: 214 140 255; --v-soft: 168 85 247;
     --v-mid: 124 58 237; --v-deep: 109 40 217; --v-pink: 255 61 166;

@@ -5,22 +5,24 @@ export const CONFIG = {
     // Returns and support questions go here — the Return button in the Information window opens a
     // prefilled email to this address.
     SUPPORT_EMAIL: 'd.codexphoenix@gmail.com',
-    DEFAULT_THEME: 'graphite',
-    // The six themes (css/base/themes.css). colors = [accent, window colour], for the swatches and the
+    DEFAULT_THEME: 'nebula',
+    // The five themes (css/base/themes.css). colors = [accent, window colour], for the swatches and the
     // browser bar. source says where it comes from: free for everyone, the wheel, a rank, or secret (the
     // Konami code). Who has what is the server's call (codex-backend src/lib/themes.js).
     THEMES: {
-        graphite: { name: 'Graphite', colors: ['#c4e46e', '#94a3b8'], source: 'free' },
-        phoenix: { name: 'Phoenix', colors: ['#ccff00', '#b026ff'], source: 'free' },
         nebula:  { name: 'Nebula',  colors: ['#c084fc', '#b026ff'], source: 'free' },
+        graphite: { name: 'Graphite', colors: ['#c4e46e', '#94a3b8'], source: 'free' },
         inferno: { name: 'Inferno', colors: ['#ffaa00', '#ff5e00'], source: 'wheel' },
         arctic:  { name: 'Arctic',  colors: ['#8fe8ff', '#38bdf8'], source: 'rank' },
         phantom: { name: 'Phantom', colors: ['#e9e4ff', '#e879f9'], source: 'secret' }
     },
+    // Themes no longer offered, and the one a browser that had it on wears instead (Phoenix, lime on violet,
+    // retired Dec 2026: Nebula is the same violet). The saved id is rewritten once (js/modules/themes.js).
+    RETIRED_THEMES: { phoenix: 'nebula' },
     // The thirteen accent colours of before the themes, and the theme each became: what a browser already
     // holds (codex_theme, codex_unlocked_colors) is read through this once. Same table as the server's.
     LEGACY_COLOR_THEME: {
-        '#ccff00': 'phoenix', '#00f0ff': 'phoenix', '#ff3333': 'phoenix', '#b026ff': 'nebula',
+        '#ccff00': 'nebula', '#00f0ff': 'nebula', '#ff3333': 'nebula', '#b026ff': 'nebula',
         cyberGold: 'inferno', toxicOrange: 'inferno', neonPink: 'inferno', matrixGreen: 'inferno',
         '#ffd700': 'inferno', '#ff5e00': 'inferno', '#ff2bd6': 'inferno', '#00ff41': 'inferno',
         ultraviolet: 'arctic', arctic: 'arctic', phantom: 'arctic', '#7c4dff': 'arctic', '#8fe8ff': 'arctic', '#e9e4ff': 'arctic',

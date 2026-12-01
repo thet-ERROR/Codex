@@ -97,7 +97,7 @@ const T = (k, v) => (window.t ? window.t(k, v) : k);
 // The themes by the short names you type (the terminal's `color`). The old accent colour names still work and
 // land on the theme they became, so a habit or a note from before the themes keeps working.
 const THEME_NAMES = Object.keys(CONFIG.THEMES);
-const LEGACY_NAMES = { lime: 'phoenix', cyan: 'phoenix', red: 'phoenix', purple: 'nebula', gold: 'inferno', orange: 'inferno', pink: 'inferno', matrix: 'inferno', ultraviolet: 'arctic', cheatcode: 'phantom' };
+const LEGACY_NAMES = { phoenix: 'nebula', lime: 'nebula', cyan: 'nebula', red: 'nebula', purple: 'nebula', gold: 'inferno', orange: 'inferno', pink: 'inferno', matrix: 'inferno', ultraviolet: 'arctic', cheatcode: 'phantom' };
 const themeUnlockedNow = (id) => !window.themeUnlocked || window.themeUnlocked(id);
 // The names this visitor may see: every theme, minus the secret one until it is theirs
 const visibleThemes = () => THEME_NAMES.filter(n => CONFIG.THEMES[n].source !== 'secret' || themeUnlockedNow(n));
