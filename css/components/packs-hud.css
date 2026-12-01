@@ -4,8 +4,8 @@
    red, streaming purple, coding cyan — --pack in stage.css). On a phone the three become wide banners
    with the picture behind the text, so all three still fit on one screen.
    Loaded after stage.css, whose slab tiles it restyles; the icon block stays in the markup as the
-   fallback but isn't shown. Art: assets/packs/*.webp (cut from the mockup — see the note to the user
-   about replacing it with original artwork before launch). */
+   fallback but isn't shown. Art: assets/packs/*.webp — the owner's robot-mascot pictures (Dec 2026),
+   600×600 webp cut down from the 1254 px originals. */
 
 .starter-menu { gap: 28px; align-items: stretch; }
 
@@ -56,7 +56,7 @@
         text-align: left; border-radius: 18px;
     }
     .pack-art {
-        inset: 0 0 0 auto; width: 66%; height: 100%; object-position: center 40%;
+        inset: 0 0 0 auto; width: 66%; height: 100%; object-position: center 78%; /* low enough for the whole robot */
         -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 45%); mask-image: linear-gradient(90deg, transparent 0%, #000 45%);
     }
     .pack-text { align-items: flex-start; gap: 4px; max-width: 62%; }
