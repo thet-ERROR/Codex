@@ -437,20 +437,32 @@ describe('the profile: tabs and one section at a time', () => {
         });
         assert.deepEqual(ladder, { current: true, next: true });
     }));
-    it('on a phone the tabs stay on top and SIGN OUT at the bottom while the window scrolls', () => withPage({ width: 390, height: 844, member: true }, async (page) => {
-        const m = await openProfile(page, 10);
-        assert.equal(m.sideways, false);
-        await page.locator('#dtab-wishlist').click();
-        for (const at of [0, 0.5, 1]) {
-            const seen = await page.evaluate(f => {
-                const box = document.querySelector('#agent-dashboard-modal .dossier-box');
-                box.scrollTop = (box.scrollHeight - box.clientHeight) * f;
-                const b = box.getBoundingClientRect(), l = document.getElementById('dossier-logout-btn').getBoundingClientRect(), t = document.querySelector('.dossier-tabs').getBoundingClientRect();
-                return { logout: l.top >= b.top && l.bottom <= b.bottom, tabs: t.top >= b.top - 1 && t.bottom <= b.bottom };
-            }, at);
-            assert.deepEqual(seen, { logout: true, tabs: true }, `at scroll ${at}`);
-        }
-    }));
+    // Owner, 2026-11-23: on a phone SIGN OUT is not stuck over the content (on a short screen it covered the
+    // coupons and the open section spilled under it): the window scrolls as one and SIGN OUT is at its end
+    for (const [label, width, height, tab] of [['390 wishlist', 390, 844, 'wishlist'], ['360×640 orders', 360, 640, 'orders']]) {
+        it(`on a phone the tabs stay on top and SIGN OUT sits at the end, over nothing — ${label}`, () => withPage({ width, height, member: true }, async (page) => {
+            const m = await openProfile(page, 10);
+            assert.equal(m.sideways, false);
+            await page.locator(`#dtab-${tab}`).click();
+            for (const at of [0, 0.5, 1]) {
+                const seen = await page.evaluate(f => {
+                    const box = document.querySelector('#agent-dashboard-modal .dossier-box');
+                    box.scrollTop = (box.scrollHeight - box.clientHeight) * f;
+                    const b = box.getBoundingClientRect(), l = document.getElementById('dossier-logout-btn').getBoundingClientRect(), t = document.querySelector('.dossier-tabs').getBoundingClientRect();
+                    // every section box ends above SIGN OUT: nothing of the open section runs under it
+                    const panel = document.querySelector('#agent-dashboard-modal .dossier-panel:not([hidden])');
+                    const lowest = Math.max(...[...panel.querySelectorAll('*')].map(e => e.getBoundingClientRect().bottom));
+                    return { tabs: t.top >= b.top - 1 && t.bottom <= b.bottom, under: lowest > l.top + 1,
+                        logoutSeen: l.top >= b.top && l.bottom <= b.bottom, scrolls: box.scrollHeight > box.clientHeight + 1 };
+                }, at);
+                assert.equal(seen.tabs, true, `tabs in view at scroll ${at}`);
+                assert.equal(seen.under, false, `nothing under SIGN OUT at scroll ${at}`);
+                assert.equal(seen.scrolls, true, 'the window scrolls');
+                if (at === 0) assert.equal(seen.logoutSeen, false, 'SIGN OUT is not stuck over the first screen');
+                if (at === 1) assert.equal(seen.logoutSeen, true, 'SIGN OUT is there at the end');
+            }
+        }));
+    }
     it('panels are rounded, with no cut corners', () => withPage({ width: 1440, height: 900, member: true }, async (page) => {
         await openProfile(page, 1);
         const panels = await page.evaluate(() => [...document.querySelectorAll('#agent-dashboard-modal :is(.dossier-box, .dossier-header, .dossier-list, .wishlist-grid, .dossier-ladder, .dossier-heading, #dossier-logout-btn)')]
