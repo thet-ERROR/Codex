@@ -85,6 +85,9 @@ export const STAT_CAPS = { speedMult: [0.5, 2.2], rofMult: [0.4, 2], damageMult:
 // PSU Surge on they fly to him at `pull` px/s.
 export const COINS = { radius: 11, spacing: 42, row: 6, arc: 7, heights: [40, 150], arcTop: 175, over: 40,
     highChance: 0.3, firstM: 30, gapM: [18, 34], xp: 1, pool: 40, pull: 900 };
+// The coin's ring (asked 2026-11-30: it tired the ear): lower, softer, rising only a little in a streak, and
+// never more often than every `gap` s (a magnet or a fast road takes coins quicker than that: some stay silent)
+export const COIN_SOUND = { volume: 0.5, rate: 0.85, step: 0.012, steps: 10, gap: 0.12 };
 export const PICKUPS = {
     gapM: [400, 700],                 // metres between two, never closer than the first number
     heights: [70, 175],               // px above the road: reached running, or with a jump

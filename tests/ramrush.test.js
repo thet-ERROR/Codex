@@ -2654,7 +2654,7 @@ describe('RAM RUSH: the menu and the difficulty (9)', () => {
         return a.dataset.act || a.dataset.level || a.className;
     });
 
-    it('it opens on its menu (its picture fetched with the game): Start, Leaderboard (soon, and it says so), Exit; nothing runs meanwhile', () => withPage(DESK, async (page) => {
+    it('it opens on its menu (its picture fetched with the game): Start, Leaderboard, Exit; nothing runs meanwhile', () => withPage(DESK, async (page) => {
         await openMenu(page);
         const files = await gameFiles(page);
         assert.ok(files.includes('/game/assets/menu.webp'), files.join());
@@ -2666,9 +2666,7 @@ describe('RAM RUSH: the menu and the difficulty (9)', () => {
             const b = await page.locator(`.rr-menu ${sel}`).boundingBox();
             assert.ok(b.width >= 44 && b.height >= 44, `${sel}: ${b.width}x${b.height}`);
         }
-        assert.equal(await page.locator('.rr-board').getAttribute('aria-disabled'), 'true');
-        await page.locator('.rr-board').click({ force: true });     // (aria-disabled: Playwright would wait for it to enable)
-        assert.match(await page.locator('.rr-note').textContent(), /σύντομα/);
+        assert.equal(await page.locator('.rr-board').getAttribute('aria-disabled'), null, 'the Leaderboard works now');
         // keys in the menu are the menu's: J throws nothing, the game does not start
         await page.keyboard.press('KeyJ');
         assert.equal(await page.evaluate(async () => (await import('/game/main.js')).state()), null);
@@ -2849,6 +2847,29 @@ describe('RAM RUSH: coins (6b), and PSU Surge (4b)', () => {
         assert.equal(s.sound.asked.coin, 5);
         assert.equal(s.hearts.stats.c, 5);
         assert.equal(s.hearts.stats.m, Math.floor(s.distance / 30));
+    }));
+
+    it('the ring is soft and low, rises only a little, and never comes faster than its gap: coins taken together ring once', () => withPage(DESK, async (page) => {
+        await openSettled(page);
+        // every coin ring, with its volume and pitch and when (game sound object, wrapped)
+        await page.evaluate(async () => {
+            const a = (await import('/game/main.js')).testAudio();
+            const play = a.play;
+            window.rings = [];
+            a.play = (name, o = {}) => { if (name === 'coin') window.rings.push({ t: performance.now(), ...o }); return play(name, o); };
+        });
+        // two rows on the same spot: ten coins, taken two at a time
+        await coinsRow(page, 420, 5, 40);
+        await coinsRow(page, 420, 5, 40);
+        await waitState(page, (s) => s.coins === 10, 4000);
+        const { rings, C } = await page.evaluate(async () => ({ rings: window.rings, C: (await import('/game/config.js')).COIN_SOUND }));
+        assert.ok(rings.length >= 4 && rings.length <= 6, `${rings.length} rings for 10 coins`);
+        for (const r of rings) {
+            assert.equal(r.volume, C.volume);
+            assert.ok(r.rate >= C.rate && r.rate <= C.rate + C.steps * C.step + 1e-9, `rate ${r.rate}`);
+        }
+        assert.ok(C.volume <= 0.6 && C.rate < 1 && C.steps * C.step <= 0.15, 'softer and lower than before');
+        for (let i = 1; i < rings.length; i++) assert.ok(rings[i].t - rings[i - 1].t >= C.gap * 1000 * 0.8, `${(rings[i].t - rings[i - 1].t).toFixed(0)} ms apart`);
     }));
 
     it('a high row is out of reach running; a jump takes it', () => withPage(DESK, async (page) => {
@@ -3098,7 +3119,7 @@ describe('RAM RUSH: weight and speed (step 10)', () => {
         await page.waitForTimeout(500);
         const out = await page.evaluate(async () => {
             const { PACKED } = await import('/game/config.js');
-            const bytes = performance.getEntriesByType('resource').filter(r => new URL(r.name).pathname.startsWith('/game/')).reduce((a, r) => a + r.encodedBodySize, 0);
+            const files = performance.getEntriesByType('resource').filter(r => new URL(r.name).pathname.startsWith('/game/')).map(r => [new URL(r.name).pathname, r.encodedBodySize]);
             const sizes = {};
             for (const name of Object.keys(PACKED)) {
                 const map = await (await fetch(`/game/assets/${name}.json`)).json();
@@ -3106,11 +3127,15 @@ describe('RAM RUSH: weight and speed (step 10)', () => {
                 const full = Math.max(...Object.values(map).map(f => f.x + f.w));
                 sizes[name] = { got: img.width, want: full * PACKED[name] };
             }
-            return { bytes, sizes, PACKED };
+            return { files, sizes, PACKED };
         });
-        assert.ok(out.bytes < 1024 * 1024, `${Math.round(out.bytes / 1024)} KB`);
-        for (const [n, s] of Object.entries(out.sizes)) assert.ok(Math.abs(s.got - s.want) < 6, `${n}: ${s.got} px, its map says ${s.want}`);
+        // What travels: the host (Vercel) sends code and maps compressed, so they count gzipped; pictures and
+        // sounds are compressed already and count as they are
         const { readFileSync } = await import('node:fs');
+        const { gzipSync } = await import('node:zlib');
+        const bytes = out.files.reduce((a, [p, n]) => a + (/\.(js|json)$/.test(p) ? gzipSync(readFileSync(new URL(`..${p}`, import.meta.url))).length : n), 0);
+        assert.ok(bytes < 1024 * 1024, `${Math.round(bytes / 1024)} KB`);
+        for (const [n, s] of Object.entries(out.sizes)) assert.ok(Math.abs(s.got - s.want) < 6, `${n}: ${s.got} px, its map says ${s.want}`);
         const tool = readFileSync(new URL('./tools/pack-web.py', import.meta.url), 'utf8');
         const m = tool.match(/PACKED = (\{[^}]*\})/);
         assert.deepEqual(JSON.parse(m[1].replace(/'/g, '"')), out.PACKED, 'the tool and config.js agree');
@@ -3247,6 +3272,95 @@ describe('RAM RUSH: the leaderboard', () => {
         }));
     }
 
+    // The screen (L3): a tab per level, the top 10, the own place
+    const rowsOf = (page) => page.evaluate(() => [...document.querySelectorAll('.rr-table li')].map(li => ({ cls: li.className, cells: [...li.children].map(c => c.textContent), text: li.textContent })));
+    const youLine = (page) => page.locator('.rr-you').textContent();
+    const waitRows = (page, test) => page.waitForFunction(test, null, { timeout: 4000 });
+    const top = (level) => [
+        { rank: 1, username: '<img src=x onerror="window.pwned=1">', score: 300, distance: 2400 },
+        { rank: 2, username: 'Tester', score: 120, distance: 900 },
+        { rank: 3, username: 'Zed', score: 40, distance: 300 + level.length }
+    ];
+
+    it('Leaderboard opens a screen on the level last chosen: the top of it, names as plain text, the own row lit, the own place under it', () => withPage({ ...DESK, member: true }, async (page) => {
+        const log = await fakeBoard(page, { board: () => [200, { level: 'medium', rows: top('medium'), me: { rank: 2, score: 120, distance: 900 } }] });
+        await openMenu(page);
+        await page.locator('.rr-board').click();
+        assert.equal(await page.locator('.rr-boards').isVisible(), true);
+        assert.equal(await page.locator('.rr-main').isVisible(), false);
+        await waitRows(page, () => document.querySelectorAll('.rr-table li').length === 4);
+        const rows = await rowsOf(page);
+        assert.deepEqual(rows[0].cells, ['#', 'Παίκτης', 'Σκορ', 'Μέτρα']);
+        assert.deepEqual(rows[1].cells, ['1', '<img src=x onerror="window.pwned=1">', '300', '2400 m']);
+        assert.equal(await page.evaluate(() => document.querySelectorAll('.rr-table img').length + (window.pwned ? 1 : 0)), 0, 'a name is never HTML');
+        assert.deepEqual(rows.map(r => r.cls), ['rr-head', '', 'rr-me', '']);
+        assert.equal(await youLine(page), 'Η θέση σου: #2 · 120 · 900 m');
+        assert.equal(await page.locator('.rr-tab[data-tab="medium"]').getAttribute('aria-selected'), 'true');
+        assert.equal(await page.evaluate(() => document.activeElement.dataset.tab), 'medium', 'the tab has the focus');
+        assert.ok(log.filter(l => l.what === 'board').every(l => l.auth === 'Bearer member-token'), 'asked as the player, for the own place');
+        assert.deepEqual(page.problems, []);
+    }));
+
+    it('a tab per level: each read once while the screen is open, a late answer never lands on another tab; Esc and Back lead to the menu', () => withPage(DESK, async (page) => {
+        let release;
+        const late = new Promise(r => { release = r; });
+        const log = await fakeBoard(page, { board: () => [200, { rows: [], me: null }] });
+        // HARD answers only when told (a route added later is asked first)
+        await page.route(u => u.href.includes('/ramrush/board?level=hard'), async (route) => { await late; await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ rows: top('hard'), me: null }) }); });
+        await openMenu(page);
+        await page.locator('.rr-board').click();
+        await waitRows(page, () => /Κανείς ακόμα/.test(document.querySelector('.rr-table').textContent));
+        await page.locator('.rr-tab[data-tab="hard"]').click();
+        assert.match(await page.locator('.rr-table').textContent(), /Φόρτωση/);
+        await page.locator('.rr-tab[data-tab="insane"]').click();
+        await waitRows(page, () => /Κανείς ακόμα/.test(document.querySelector('.rr-table').textContent));
+        release();
+        await page.waitForTimeout(300);
+        assert.match(await page.locator('.rr-table').textContent(), /Κανείς ακόμα/, 'HARD came late: INSANE stays shown');
+        assert.equal(await page.locator('.rr-tab[data-tab="insane"]').getAttribute('aria-selected'), 'true');
+        const before = log.filter(l => l.what === 'board').length;
+        await page.locator('.rr-tab[data-tab="medium"]').click();
+        await page.waitForTimeout(150);
+        assert.equal(log.filter(l => l.what === 'board').length, before, 'MEDIUM was read already: not asked again');
+        assert.equal(await youLine(page), 'Συνδέσου για να μπεις στη λίστα.', 'a guest');
+        await page.keyboard.press('Escape');
+        assert.equal(await page.locator('.rr-main').isVisible(), true, 'Esc: back to the menu');
+        assert.equal(await page.locator('#rr-overlay').count(), 1, 'and the game still open');
+        await page.locator('.rr-board').click();
+        await page.locator('.rr-boards .rr-back').click();
+        assert.equal(await page.locator('.rr-main').isVisible(), true);
+    }));
+
+    it('no network: it says so; signed in with no score on a level: it says that', () => withPage({ ...DESK, member: true }, async (page) => {
+        await fakeBoard(page, { board: () => [200, { rows: top('x'), me: null }] });
+        await openMenu(page);
+        await page.locator('.rr-board').click();
+        await waitRows(page, () => document.querySelectorAll('.rr-table li').length === 4);
+        assert.equal(await youLine(page), 'Δεν έχεις σκορ εδώ ακόμα.');
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
+        await fakeBoard(page, { board: 'abort' });
+        await page.locator('.rr-tab[data-tab="insane"]').click();
+        await waitRows(page, () => /δεν φόρτωσε/.test(document.querySelector('.rr-table').textContent));
+        assert.equal(await youLine(page), '');
+    }));
+
+    it('on a phone held sideways the board fits the world: tabs a finger wide, the table and Back inside the picture', () => withPage({ width: 844, height: 390, mobile: true }, async (page) => {
+        const rows = Array.from({ length: 10 }, (_, i) => ({ rank: i + 1, username: `Player${i}`, score: 500 - i * 10, distance: 3000 - i * 100 }));
+        await fakeBoard(page, { board: () => [200, { rows, me: { rank: 4, score: 470, distance: 2700 } }] });
+        await openMenu(page);
+        await page.locator('.rr-board').click();
+        await waitRows(page, () => document.querySelectorAll('.rr-table li').length === 11);
+        const canvas = await page.locator('.rr-canvas').boundingBox();
+        for (const sel of ['.rr-tab[data-tab="medium"]', '.rr-tab[data-tab="insane"]', '.rr-table', '.rr-boards .rr-back', '.rr-you']) {
+            const b = await page.locator(sel).boundingBox();
+            assert.ok(b.x >= canvas.x - 1 && b.y >= canvas.y - 1 && b.x + b.width <= canvas.x + canvas.width + 1 && b.y + b.height <= canvas.y + canvas.height + 1, `${sel} inside`);
+            if (sel.includes('rr-tab') || sel.includes('back')) assert.ok(b.height >= 44, `${sel}: ${b.height} px tall`);
+        }
+        // ten rows: they all fit, or the table scrolls (never cut off unseen)
+        const t = await page.evaluate(() => { const e = document.querySelector('.rr-table'); return { sh: e.scrollHeight, ch: e.clientHeight, oy: getComputedStyle(e).overflowY }; });
+        assert.ok(t.sh <= t.ch + 1 || t.oy === 'auto', JSON.stringify(t));
+    }));
+
     it('an answer that comes after a new run has started is not shown on it', () => withPage({ ...DESK, member: true }, async (page) => {
         let release;
         const late = new Promise(r => { release = r; });
@@ -3290,4 +3404,60 @@ describe('RAM RUSH: the game stays within what the leaderboard server accepts', 
         const { LIMITS } = createRequire(import.meta.url)(file);
         for (const [k, v] of Object.entries(SERVER)) assert.equal(LIMITS[k], v, k);
     });
+});
+
+// The game runs right, so the hero faces right in every frame (the moves in the air were once drawn facing
+// left: asked 2026-11-30). Read from the picture itself: the skin of his face lies right of his head's middle.
+describe('RAM RUSH: the hero faces the way he runs', () => {
+    it('in every frame, on the road and in the air, his face is on the right of his head', () => withPage(DESK, async (page) => {
+        await page.goto(site.url + 'game/assets/sprites.json');
+        const out = await page.evaluate(async () => {
+            const { PACKED } = await import('/game/config.js');
+            const map = await (await fetch('/game/assets/sprites.json')).json();
+            const img = new Image(); img.src = '/game/assets/sprites.webp'; await img.decode();
+            const k = PACKED.sprites, res = {};
+            for (const [name, f] of Object.entries(map)) {
+                if (name === 'drone') continue;
+                const w = Math.round(f.w * k), h = Math.round(f.h * k), top = Math.floor(h * 0.4);
+                const c = document.createElement('canvas'); c.width = w; c.height = top;
+                const ctx = c.getContext('2d');
+                ctx.drawImage(img, Math.round(f.x * k), Math.round(f.y * k), w, top, 0, 0, w, top);
+                const d = ctx.getImageData(0, 0, w, top).data;
+                let all = 0, allX = 0, skin = 0, skinX = 0;
+                for (let i = 0; i < d.length; i += 4) {
+                    if (d[i + 3] <= 128) continue;
+                    const x = (i / 4) % w, r = d[i], g = d[i + 1], b = d[i + 2];
+                    all++; allX += x;
+                    if (r > 180 && g > 120 && b > 80 && r > g + 15 && g > b) { skin++; skinX += x; }
+                }
+                res[name] = skin > 40 ? +(skinX / skin - allX / all).toFixed(1) : null;
+            }
+            return res;
+        });
+        assert.ok(Object.keys(out).length >= 14, Object.keys(out).join());
+        for (const [name, dx] of Object.entries(out)) assert.ok(dx !== null && dx > 4, `${name}: face ${dx} px from the head's middle`);
+    }));
+});
+
+// Quick clicks in the game (throws, double jumps) used to select the page behind it, painting it blue
+// (asked 2026-11-30): while the game is open nothing of the page can be selected; closed, all is as it was.
+describe('RAM RUSH: clicks in the game never select the page behind', () => {
+    it('triple clicks on the game and double clicks beside it select nothing; once closed, the page selects again', () => withPage(DESK, async (page) => {
+        // something already selected before: it goes as the game opens
+        await page.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('h1, h2, p')); getSelection().addRange(r); });
+        assert.notEqual(await page.evaluate(() => getSelection().toString()), '');
+        await openGame(page);
+        assert.equal(await page.evaluate(() => getSelection().toString()), '', 'cleared as the game opens');
+        const c = await page.locator('.rr-canvas').boundingBox();
+        // (a selection of elements has no text, yet the browser paints it blue: what counts is that there is none)
+        const none = () => page.evaluate(() => getSelection().isCollapsed);
+        for (const [x, y, where] of [[c.x + c.width / 2, c.y + c.height / 2, 'the game'], [c.x + 200, c.y - 25, 'its title bar'],
+            [c.x - 4, c.y + 100, 'its frame'], [20, 450, 'the page left'], [1420, 450, 'the page right'], [700, 880, 'the page below']]) {
+            for (let i = 0; i < 6; i++) await page.mouse.click(x, y, { clickCount: (i % 3) + 1, delay: 10 });
+            assert.equal(await none(), true, `quick clicks on ${where} selected something`);
+        }
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !document.getElementById('rr-overlay'));
+        assert.notEqual(await page.evaluate(() => getComputedStyle(document.body).userSelect), 'none', 'the page selects again');
+    }));
 });

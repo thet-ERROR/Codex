@@ -22,7 +22,7 @@ import { createObstacles } from './obstacles.js';
 import { createPlatforms } from './platforms.js';
 import { createCoins } from './coins.js';
 import { createProgression, saveRecords, readRecords } from './progression.js';
-import { PACKED, PX_PER_M, POWERUPS, PARRY, PAUSE_BUTTON, SOUND_BUTTON, XP_BAR, HUD_SCALE, LEVELS, setLevel, levelId, difficulty } from './config.js';
+import { COIN_SOUND, PACKED, PX_PER_M, POWERUPS, PARRY, PAUSE_BUTTON, SOUND_BUTTON, XP_BAR, HUD_SCALE, LEVELS, setLevel, levelId, difficulty } from './config.js';
 import { createInput } from './input.js';
 import { createHud } from './hud.js';
 import { createAudio } from './audio.js';
@@ -41,6 +41,13 @@ const LAYERS = [
     ['road', 1.00, 180, 612]
 ];
 
+// The level cards' emblems (inline SVG, drawn in the level's colour by CSS): a shield, a flame, a skull
+const EMBLEMS = {
+    medium: '<svg viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5.2 3.4 9.6 8 11 4.6-1.4 8-5.8 8-11V5l-8-3Zm-1.2 13.6-3.5-3.5 1.4-1.4 2.1 2.1 4.6-4.6 1.4 1.4-6 6Z"/></svg>',
+    hard: '<svg viewBox="0 0 24 24"><path d="M13.5 1.5c.6 3.3-.8 5.3-2.5 7.2-1.6 1.8-3.5 3.8-3.5 7.1A5.2 5.2 0 0 0 12.7 21c-1.3-.8-2-2.1-2-3.6 0-2.4 2.1-3.7 2.9-6 1.9 1.6 3.4 3.9 3.4 6.5 0 1.2-.4 2.2-1.1 3A7 7 0 0 0 20 14.2c0-5.4-3.7-9.8-6.5-12.7Z"/></svg>',
+    insane: '<svg viewBox="0 0 24 24"><path d="M12 2C6.9 2 3.5 5.6 3.5 10.2c0 2.7 1.2 4.6 3 5.8V19a1 1 0 0 0 1 1h1.2v-2.2h1.8V20h3v-2.2h1.8V20h1.2a1 1 0 0 0 1-1v-3c1.8-1.2 3-3.1 3-5.8C20.5 5.6 17.1 2 12 2ZM8.6 13.6a2.1 2.1 0 1 1 0-4.2 2.1 2.1 0 0 1 0 4.2Zm6.8 0a2.1 2.1 0 1 1 0-4.2 2.1 2.1 0 0 1 0 4.2ZM12 14.2l1.2 2.2h-2.4l1.2-2.2Z"/></svg>'
+};
+
 const TEXT = {
     el: { title: 'RAM RUSH', close: 'Κλείσιμο παιχνιδιού', loading: 'Φόρτωση…', failed: 'Το παιχνίδι δεν φόρτωσε. Δοκίμασε ξανά.',
         paused: 'ΠΑΥΣΗ', resume: 'P για συνέχεια · M ήχος', resumeTouch: 'Πάτα ▶ για συνέχεια',
@@ -54,7 +61,10 @@ const TEXT = {
             sprint: (x) => `sprint ${x} · ασυλία σε εμπόδια`, magnet: (x) => `μαγνήτης coins · XP ×${x}` },
         keys: '↑ / W / Space άλμα (×2 διπλό)   ↓ / S slide   ← → κίνηση   J / X / κλικ RAM   E / δεξί κλικ parry   P παύση   M ήχος   Esc έξοδος',
         swipes: ['Πάτα: RAM   Σύρε ↑ άλμα, ξανά: διπλό', 'Σύρε ↓ slide   Σύρε ← → κίνηση'],
-        menu: { start: 'Έναρξη', board: 'Leaderboard', soon: 'ΣΥΝΤΟΜΑ', soonNote: 'Το leaderboard έρχεται σύντομα.', exit: 'Έξοδος',
+        menu: { start: 'Έναρξη', board: 'Leaderboard', exit: 'Έξοδος',
+            lb: { loading: 'Φόρτωση…', offline: 'Η λίστα δεν φόρτωσε (χωρίς σύνδεση).', empty: 'Κανείς ακόμα εδώ. Γίνε ο πρώτος!',
+                player: 'Παίκτης', score: 'Σκορ', metres: 'Μέτρα', you: (r, s, m) => `Η θέση σου: #${r} · ${s} · ${m} m`,
+                none: 'Δεν έχεις σκορ εδώ ακόμα.', guest: 'Συνδέσου για να μπεις στη λίστα.' },
             volume: 'Ένταση', levels: 'ΔΥΣΚΟΛΙΑ', back: '← Πίσω', toMenu: 'Μενού', none: 'κανένα ακόμα',
             hearts: (n) => `${n} ${n > 1 ? 'καρδιές' : 'καρδιά'}`, boss: (m) => `boss ανά ${m} m`,
             flavour: { medium: 'Το κανονικό παιχνίδι.', hard: 'Πιο γρήγορο, πιο σκληροί εχθροί, όλοι επιτίθενται.', insane: 'Μία καρδιά. Καλή τύχη.' } } },
@@ -70,7 +80,10 @@ const TEXT = {
             sprint: (x) => `sprint ${x} · obstacles can't touch you`, magnet: (x) => `coin magnet · XP ×${x}` },
         keys: '↑ / W / Space jump (×2 double)   ↓ / S slide   ← → move   J / X / click RAM   E / right click parry   P pause   M sound   Esc exit',
         swipes: ['Tap: RAM   Swipe ↑ jump, again: double', 'Swipe ↓ slide   Swipe ← → move'],
-        menu: { start: 'Start', board: 'Leaderboard', soon: 'SOON', soonNote: 'The leaderboard is coming soon.', exit: 'Exit',
+        menu: { start: 'Start', board: 'Leaderboard', exit: 'Exit',
+            lb: { loading: 'Loading…', offline: 'The board did not load (no connection).', empty: 'Nobody here yet. Be the first!',
+                player: 'Player', score: 'Score', metres: 'Metres', you: (r, s, m) => `Your place: #${r} · ${s} · ${m} m`,
+                none: 'No score of yours here yet.', guest: 'Sign in to get on the board.' },
             volume: 'Volume', levels: 'DIFFICULTY', back: '← Back', toMenu: 'Menu', none: 'none yet',
             hearts: (n) => `${n} heart${n > 1 ? 's' : ''}`, boss: (m) => `a boss every ${m} m`,
             flavour: { medium: 'The game as it is.', hard: 'Faster, tougher enemies, and they all attack.', insane: 'One heart. Good luck.' } } }
@@ -78,6 +91,9 @@ const TEXT = {
 const txt = () => TEXT[document.documentElement.lang === 'en' ? 'en' : 'el'];
 
 const CSS = `
+/* While the game is open, quick clicks (a throw, a double jump) must never select the page behind it:
+   nothing of the page can be selected until the game closes (asked 2026-11-30) */
+body.rr-playing { user-select: none !important; -webkit-user-select: none !important; -webkit-touch-callout: none; }
 /* The terminal's window becomes the game's: wider on a desktop (but never taller than the screen),
    and its own output, chips, prompt and logo step aside while the game is in it */
 #cli-overlay.rr-in-term { width: min(960px, 96vw, calc((100dvh - 150px) * 16 / 9 + 20px)) !important; max-width: none !important;
@@ -102,36 +118,78 @@ const CSS = `
     cursor: pointer; padding: 0; font-size: 1px; }
 .rr-hit:hover, .rr-hit:focus-visible { outline: none; box-shadow: 0 0 0 3px #22d3ee, 0 0 calc(var(--u) * 2.5) #22d3ee; }
 .rr-start { left: 33.2%; top: calc(68.6% - max(6.2%, 22px)); width: 33.6%; height: max(12.4%, 44px); }
-.rr-board { left: 29.4%; top: calc(84.1% - max(5.9%, 22px)); width: 20.4%; height: max(11.8%, 44px); background: rgba(13, 12, 29, 0.62); cursor: default; }
+.rr-board { left: 29.4%; top: calc(84.1% - max(5.9%, 22px)); width: 20.4%; height: max(11.8%, 44px); }
 .rr-exit { left: 51.8%; top: calc(84.1% - max(5.9%, 22px)); width: 18.6%; height: max(11.8%, 44px); }
-.rr-soon { position: absolute; right: 3%; top: -12%; transform: rotate(4deg); font: 800 max(10px, calc(var(--u) * 1.2))/1 system-ui, sans-serif;
-    color: #0d0c1d; background: #f0abfc; padding: calc(var(--u) * 0.5) calc(var(--u) * 0.8); border-radius: calc(var(--u) * 0.6); letter-spacing: 1px; }
 .rr-vol { position: absolute; right: 2.5%; bottom: 3.5%; display: flex; align-items: center; gap: calc(var(--u) * 0.8);
     background: rgba(13, 12, 29, 0.75); border: 1px solid rgba(34, 211, 238, 0.4); border-radius: 999px;
     padding: calc(var(--u) * 0.6) calc(var(--u) * 1.4); font: 700 max(12px, calc(var(--u) * 1.4)) system-ui, sans-serif; }
 .rr-vol input { width: calc(var(--u) * 9); min-width: 80px; accent-color: #22d3ee; }
-.rr-levels { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 1.4); }
-.rr-levels h2 { margin: 0 0 calc(var(--u) * 0.6); font: 900 max(16px, calc(var(--u) * 3.6))/1 system-ui, sans-serif; letter-spacing: 3px;
+.rr-levels { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 1.6); }
+.rr-levels h2 { margin: 0; font: 900 max(16px, calc(var(--u) * 3.6))/1 system-ui, sans-serif; letter-spacing: 3px;
     text-shadow: 0 0 calc(var(--u) * 2) #d946ef; }
-.rr-level { width: 60%; min-height: 44px; display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: calc(var(--u) * 2);
-    text-align: left; padding: calc(var(--u) * 1.1) calc(var(--u) * 2); cursor: pointer; color: #f1f0f7;
-    background: rgba(13, 12, 29, 0.82); border: 2px solid var(--c); border-radius: calc(var(--u) * 1.2); font: inherit; }
-.rr-level b { grid-column: 1; color: var(--c); font: 900 max(14px, calc(var(--u) * 2.4))/1.1 system-ui, sans-serif; letter-spacing: 1px; }
-.rr-level span { grid-column: 1; font: 500 max(12px, calc(var(--u) * 1.45))/1.3 system-ui, sans-serif; opacity: 0.85; }
-/* a small canvas (a phone): the numbers only, closer together */
+/* The levels as three cards side by side (asked 2026-11-30: more artwork): an emblem in the level's colour, a
+   danger meter, the numbers as chips, the record at the foot; DON'T EVEN TRY IT carries hazard stripes */
+.rr-cards { display: flex; gap: calc(var(--u) * 1.8); width: 88%; }
+.rr-level { position: relative; flex: 1 1 0; min-width: 0; min-height: 44px; display: flex; flex-direction: column; align-items: center;
+    gap: calc(var(--u) * 0.8); padding: calc(var(--u) * 2.2) calc(var(--u) * 1.4) calc(var(--u) * 1.4); overflow: hidden;
+    text-align: center; cursor: pointer; color: #f1f0f7; font: inherit;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--c) 24%, #0d0c1d) 0%, rgba(13, 12, 29, 0.94) 58%);
+    border: 2px solid color-mix(in srgb, var(--c) 65%, transparent); border-radius: calc(var(--u) * 1.4);
+    transition: transform 0.15s ease, box-shadow 0.15s ease; }
+.rr-level::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: calc(var(--u) * 0.6); background: var(--c); }
+.rr-level[data-level="insane"]::before { height: calc(var(--u) * 0.9);
+    background: repeating-linear-gradient(-45deg, var(--c) 0 calc(var(--u) * 0.8), #0d0c1d calc(var(--u) * 0.8) calc(var(--u) * 1.6)); }
+.rr-emblem { display: grid; place-items: center; width: calc(var(--u) * 7.5); height: calc(var(--u) * 7.5); border-radius: 50%;
+    background: radial-gradient(circle, color-mix(in srgb, var(--c) 38%, transparent) 0%, transparent 70%); }
+.rr-emblem svg { width: 62%; height: 62%; fill: var(--c); filter: drop-shadow(0 0 calc(var(--u) * 0.8) var(--c)); }
+.rr-level b { color: var(--c); font: 900 max(13px, calc(var(--u) * 2.3))/1.05 system-ui, sans-serif; letter-spacing: 1px;
+    text-shadow: 0 0 calc(var(--u) * 1.4) color-mix(in srgb, var(--c) 60%, transparent); }
+.rr-meter { display: flex; gap: calc(var(--u) * 0.5); }
+.rr-meter i { width: calc(var(--u) * 3.2); height: calc(var(--u) * 0.7); border-radius: 999px; background: rgba(241, 240, 247, 0.16); }
+.rr-meter i.on { background: var(--c); box-shadow: 0 0 calc(var(--u) * 0.8) var(--c); }
+.rr-flav { font: 500 max(11px, calc(var(--u) * 1.35))/1.3 system-ui, sans-serif; opacity: 0.85; min-height: 2.6em; }
+.rr-nums { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 0.5); }
+.rr-nums span { padding: calc(var(--u) * 0.3) calc(var(--u) * 0.8); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+    border-radius: 999px; background: rgba(13, 12, 29, 0.6); font: 700 max(10px, calc(var(--u) * 1.15))/1.2 system-ui, sans-serif; white-space: nowrap; }
+.rr-level small { margin-top: auto; padding-top: calc(var(--u) * 0.6); width: 100%; border-top: 1px solid rgba(241, 240, 247, 0.12);
+    font: 700 max(11px, calc(var(--u) * 1.25))/1.3 system-ui, sans-serif; opacity: 0.85; }
+.rr-level small::before { content: '★ '; color: var(--c); }
+/* a small canvas (a phone): no flavour line, the emblem smaller, everything closer */
 .rr-small .rr-flav { display: none; }
 .rr-small .rr-levels { gap: 6px; }
-.rr-small .rr-levels h2 { margin: 0; }
-.rr-small .rr-level { width: 76%; padding-top: 4px; padding-bottom: 4px; }
-.rr-level small { grid-column: 2; grid-row: 1 / span 2; font: 700 max(12px, calc(var(--u) * 1.35))/1.3 system-ui, sans-serif; text-align: right; opacity: 0.8; }
-.rr-level:hover, .rr-level:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--c), 0 0 calc(var(--u) * 2.5) var(--c); }
+.rr-small .rr-levels h2 { display: none; }
+.rr-small .rr-cards { width: 96%; gap: 6px; }
+.rr-small .rr-level { padding: 8px 4px 6px; gap: 4px; }
+.rr-small .rr-emblem { width: 34px; height: 34px; }
+@media (prefers-reduced-motion: reduce) { .rr-level { transition: none; } }
+.rr-level:hover, .rr-level:focus-visible { outline: none; transform: translateY(-3px); border-color: var(--c);
+    box-shadow: 0 0 0 1px var(--c), 0 0 calc(var(--u) * 3) color-mix(in srgb, var(--c) 70%, transparent); }
 .rr-back, .rr-tomenu { min-height: 44px; padding: 0 calc(var(--u) * 2.4); cursor: pointer; color: #f1f0f7; background: rgba(13, 12, 29, 0.82);
     border: 1px solid rgba(241, 240, 247, 0.4); border-radius: 999px; font: 700 max(13px, calc(var(--u) * 1.6)) system-ui, sans-serif; }
 .rr-back:hover, .rr-back:focus-visible, .rr-tomenu:hover, .rr-tomenu:focus-visible { outline: none; box-shadow: 0 0 0 2px #22d3ee; }
 .rr-tomenu { position: absolute; left: 50%; bottom: 5%; transform: translateX(-50%); }
-.rr-note { position: absolute; left: 50%; top: 4%; transform: translateX(-50%); margin: 0; padding: calc(var(--u) * 0.8) calc(var(--u) * 2);
-    background: rgba(13, 12, 29, 0.85); border-radius: 999px; font: 700 max(12px, calc(var(--u) * 1.5)) system-ui, sans-serif; white-space: nowrap; }
-.rr-note:empty { display: none; }
+/* The leaderboard screen: a tab per level, the top 10, the player's own place under it */
+.rr-boards { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 1.1); }
+.rr-boards h2 { margin: 0; font: 900 max(16px, calc(var(--u) * 3.2))/1 system-ui, sans-serif; letter-spacing: 3px; text-shadow: 0 0 calc(var(--u) * 2) #d946ef; }
+.rr-tabs { display: flex; gap: calc(var(--u) * 0.8); }
+.rr-tab { min-height: 44px; padding: 0 calc(var(--u) * 1.8); cursor: pointer; color: var(--c); background: rgba(13, 12, 29, 0.82);
+    border: 2px solid transparent; border-radius: 999px; font: 800 max(12px, calc(var(--u) * 1.5)) system-ui, sans-serif; letter-spacing: 1px; }
+.rr-tab[aria-selected="true"] { border-color: var(--c); box-shadow: 0 0 calc(var(--u) * 1.6) var(--c); }
+.rr-tab:hover, .rr-tab:focus-visible { outline: none; border-color: var(--c); }
+.rr-table { width: 62%; max-height: 52%; overflow-y: auto; margin: 0; padding: calc(var(--u) * 0.6) calc(var(--u) * 1.6); list-style: none;
+    background: rgba(13, 12, 29, 0.85); border: 1px solid rgba(34, 211, 238, 0.35); border-radius: calc(var(--u) * 1.2);
+    font: 600 max(12px, calc(var(--u) * 1.5))/1.6 system-ui, sans-serif; }
+.rr-table li { display: grid; grid-template-columns: 3em 1fr 5em 5.5em; gap: calc(var(--u) * 1); font-variant-numeric: tabular-nums; }
+.rr-table li > :nth-child(n+3) { text-align: right; }
+.rr-table li > :nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rr-table .rr-head { opacity: 0.6; font-weight: 800; font-size: 0.85em; letter-spacing: 1px; }
+.rr-table .rr-me { color: #a3e635; }
+.rr-table .rr-empty { display: block; text-align: center; opacity: 0.75; padding: calc(var(--u) * 1.5) 0; }
+.rr-you { margin: 0; font: 700 max(12px, calc(var(--u) * 1.5)) system-ui, sans-serif; color: #a3e635; min-height: 1.3em; }
+.rr-you.rr-dim { color: rgba(241, 240, 247, 0.7); }
+.rr-small .rr-boards { gap: 4px; }
+.rr-small .rr-boards h2 { display: none; }
+.rr-small .rr-table { width: 84%; max-height: 56%; line-height: 1.32; padding-top: 2px; padding-bottom: 2px; }
 /* A phone held sideways (plan §8c.6): the terminal's window is the whole screen, its title bar slim (its ✕
    still a thumb's size), and the world as big as the height allows; the swipes and taps land on the world */
 @media (pointer: coarse) and (orientation: landscape) {
@@ -203,23 +261,35 @@ export async function open() {
         <div class="rr-menu" hidden>
             <div class="rr-main" role="group" aria-label="${txt().title}">
                 <button type="button" class="rr-hit rr-start" data-act="start">${T.start}</button>
-                <button type="button" class="rr-hit rr-board" data-act="board" aria-disabled="true">${T.board}<span class="rr-soon" aria-hidden="true">${T.soon}</span></button>
+                <button type="button" class="rr-hit rr-board" data-act="board">${T.board}</button>
                 <button type="button" class="rr-hit rr-exit" data-act="exit">${T.exit}</button>
                 <label class="rr-vol"><span aria-hidden="true">🔊</span>
                     <input type="range" min="0" max="100" step="5" aria-label="${T.volume}"></label>
             </div>
             <div class="rr-levels" role="group" aria-labelledby="rr-levels-title" hidden>
                 <h2 id="rr-levels-title">${T.levels}</h2>
-                ${Object.entries(LEVELS).map(([id, L]) => `<button type="button" class="rr-level" data-level="${id}" style="--c: ${L.color}"><b>${L.label}</b><span><span class="rr-flav"></span> <span class="rr-nums"></span></span><small></small></button>`).join('')}
+                <div class="rr-cards">${Object.entries(LEVELS).map(([id, L], n) => `<button type="button" class="rr-level" data-level="${id}" style="--c: ${L.color}">
+                    <span class="rr-emblem" aria-hidden="true">${EMBLEMS[id] || ''}</span><b>${L.label}</b>
+                    <span class="rr-meter" aria-hidden="true">${[0, 1, 2].map(i => `<i${i <= n ? ' class="on"' : ''}></i>`).join('')}</span>
+                    <span class="rr-flav"></span><span class="rr-nums"></span><small></small></button>`).join('')}</div>
+                <button type="button" class="rr-back" data-act="back">${T.back}</button>
+            </div>
+            <div class="rr-boards" role="group" aria-labelledby="rr-boards-title" hidden>
+                <h2 id="rr-boards-title">LEADERBOARD</h2>
+                <div class="rr-tabs" role="tablist" aria-label="${T.levels}">
+                    ${Object.entries(LEVELS).map(([id, L]) => `<button type="button" class="rr-tab" role="tab" data-tab="${id}" aria-selected="false" aria-controls="rr-table" style="--c: ${L.color}">${L.label}</button>`).join('')}
+                </div>
+                <ol class="rr-table" id="rr-table" role="tabpanel" aria-live="polite"></ol>
+                <p class="rr-you"></p>
                 <button type="button" class="rr-back" data-act="back">${T.back}</button>
             </div>
             <button type="button" class="rr-tomenu" data-act="menu" hidden>${T.toMenu}</button>
-            <p class="rr-note" aria-live="polite"></p>
         </div>`;
     cli.appendChild(overlay);
     cli.classList.add('rr-in-term');
     // js/ui/ui-lock.js sees this class: it locks the page behind and pauses the site's background video
     document.body.classList.add('rr-playing');
+    try { getSelection().removeAllRanges(); } catch (e) { /* nothing selected */ }
 
     // The title bar says what is running, and its ✕ now ends the game (back to the prompt), not the terminal
     const titleEl = cli.querySelector('.cli-bar-title');
@@ -237,8 +307,8 @@ export async function open() {
     const canvas = overlay.querySelector('canvas');
     const ctx = canvas.getContext('2d');
     const status = overlay.querySelector('.rr-status');
-    const menu = overlay.querySelector('.rr-menu'), mainEl = menu.querySelector('.rr-main'), levelsEl = menu.querySelector('.rr-levels');
-    const toMenuBtn = menu.querySelector('.rr-tomenu'), note = menu.querySelector('.rr-note'), vol = menu.querySelector('input[type=range]');
+    const menu = overlay.querySelector('.rr-menu'), mainEl = menu.querySelector('.rr-main'), levelsEl = menu.querySelector('.rr-levels'), boardsEl = menu.querySelector('.rr-boards');
+    const toMenuBtn = menu.querySelector('.rr-tomenu'), vol = menu.querySelector('input[type=range]');
     const sky = ctx.createLinearGradient(0, 0, 0, H);
     sky.addColorStop(0, '#1e1b4b');
     sky.addColorStop(1, '#0d0c1d');
@@ -309,7 +379,7 @@ export async function open() {
         if (!inMenu() || g.closed) return;
         e.stopPropagation();
         if (e.type !== 'keydown') return;
-        if (e.key === 'Escape') { e.preventDefault(); if (g.mode === 'levels') showMenu(); else close(); return; }
+        if (e.key === 'Escape') { e.preventDefault(); if (g.mode === 'levels' || g.mode === 'boards') showMenu(); else close(); return; }
         const dir = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
         if (!dir || (e.target === vol && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))) return;
         e.preventDefault();
@@ -439,10 +509,15 @@ export async function open() {
         g.immune.box = g.heroLink.box;
         g.obstacles.update(wdt, g.speed * wdt, g.distance / PX_PER_M, g.powerups.isOn('overclock') ? g.immune : g.heroLink, g.enemies);
         g.enemies.noLasers = g.obstacles.blocksLasers();
-        // the coins: PSU Surge pulls them in; each taken rings a little higher in a streak
+        // the coins: PSU Surge pulls them in; one taken rings (softly, a little higher in a streak, never too often)
         const got = g.coins.got;
         g.coins.update(wdt, g.speed * wdt, g.distance / PX_PER_M, g.heroLink, g.platforms, g.obstacles, g.powerups.isOn('psu') ? POWERUPS.psu.magnet : 0);
-        if (g.coins.got > got) audio.play('coin', { rate: 1 + Math.min(g.coins.streak, 10) * 0.04 });
+        g.coinSoundT = Math.max(0, (g.coinSoundT || 0) - wdt);
+        if (g.coins.got > got && g.coinSoundT <= 0) {
+            const C = COIN_SOUND;
+            audio.play('coin', { volume: C.volume, rate: C.rate + Math.min(g.coins.streak, C.steps) * C.step });
+            g.coinSoundT = C.gap;
+        }
         g.enemies.update(wdt, g.speed * wdt, g.distance / PX_PER_M, g.heroLink, g.rams, g.powerups);
         g.powerups.update(wdt, g.speed * wdt, g.distance / PX_PER_M, g.heroLink.box, g.rams);
         if (g.rams.thrown > thrown) audio.play('ram_throw');
@@ -491,7 +566,7 @@ export async function open() {
             audio.music(false);
             audio.play('game_over');
             // and the way back to the menu (Tab to it, or a tap)
-            mainEl.hidden = true; levelsEl.hidden = true; toMenuBtn.hidden = false; menu.hidden = false;
+            mainEl.hidden = true; levelsEl.hidden = true; boardsEl.hidden = true; toMenuBtn.hidden = false; menu.hidden = false;
         }
     }
 
@@ -512,7 +587,6 @@ export async function open() {
         input.destroy();
         window.removeEventListener('keydown', onMenuKey, true);
         window.removeEventListener('keyup', onMenuKey, true);
-        clearTimeout(g.noteT);
         audio.close();
         if (siteWasPlaying && siteMusic.paused) siteMusic.play().catch(() => {});
         sizes.disconnect();
@@ -539,16 +613,19 @@ export async function open() {
     function showScreen(mode) {
         g.mode = mode;
         menu.hidden = !!g.upright;
-        mainEl.hidden = mode !== 'menu'; levelsEl.hidden = mode !== 'levels'; toMenuBtn.hidden = true;
+        mainEl.hidden = mode !== 'menu'; levelsEl.hidden = mode !== 'levels'; boardsEl.hidden = mode !== 'boards'; toMenuBtn.hidden = true;
         if (g.upright) { hud.rotate(); return; }
-        drawMenu(mode === 'levels');
+        drawMenu(mode !== 'menu');
+        if (mode === 'boards') { showBoard(g.boardTab || levelId(), true); return; }
         if (mode === 'levels') {
             // each level: what it is, from its numbers, and the record on it
             const T = txt().menu;
             for (const b of levelsEl.querySelectorAll('.rr-level')) {
                 const id = b.dataset.level, L = LEVELS[id], r = readRecords(id);
                 b.querySelector('.rr-flav').textContent = T.flavour[id];
-                b.querySelector('.rr-nums').textContent = `${T.hearts(L.hearts)} · ${T.boss(L.bossEveryM)} · XP ×${L.xp}`;
+                b.querySelector('.rr-nums').replaceChildren(...[T.hearts(L.hearts), T.boss(L.bossEveryM), `XP ×${L.xp}`].map(t => {
+                    const chip = document.createElement('span'); chip.textContent = t; return chip;
+                }));
                 b.querySelector('small').textContent = `${txt().best}: ${r.score || r.distance ? `${r.score} · ${r.distance} m` : T.none}`;
             }
         }
@@ -574,12 +651,41 @@ export async function open() {
         if (act === 'start') showScreen('levels');
         else if (act === 'back' || act === 'menu') showMenu();
         else if (act === 'exit') close();
-        else if (act === 'board') {
-            // not a dead click: it says so
-            note.textContent = txt().menu.soonNote;
-            clearTimeout(g.noteT); g.noteT = setTimeout(() => { note.textContent = ''; }, 2500);
-        }
+        else if (act === 'board') { g.boardSeen = new Map(); showScreen('boards'); }
+        else if (b.dataset.tab) showBoard(b.dataset.tab);
     });
+
+    // The leaderboard of a level (game/board.js): the top 10, the player's place; each level read once per
+    // visit to this screen. Names go in as text, never as HTML: they are typed by the players.
+    let boardAsked = 0;
+    async function showBoard(id, focusTab) {
+        g.boardTab = id;
+        const T = txt().menu.lb, table = boardsEl.querySelector('.rr-table'), you = boardsEl.querySelector('.rr-you');
+        for (const t of boardsEl.querySelectorAll('.rr-tab')) t.setAttribute('aria-selected', String(t.dataset.tab === id));
+        if (focusTab) boardsEl.querySelector(`[data-tab="${id}"]`).focus({ preventScroll: true });
+        const row = (cells, cls) => {
+            const li = document.createElement('li');
+            if (cls) li.className = cls;
+            for (const c of cells) { const sp = document.createElement('span'); sp.textContent = c; li.appendChild(sp); }
+            return li;
+        };
+        const say = (text) => { const li = document.createElement('li'); li.className = 'rr-empty'; li.textContent = text; table.replaceChildren(li); };
+        const mine = ++boardAsked;
+        let r = g.boardSeen && g.boardSeen.get(id);
+        if (!r) {
+            say(T.loading); you.textContent = '';
+            r = await g.board.load(id);
+            if (mine !== boardAsked || g.closed) return;   // another tab was asked for meanwhile
+            if (r.status === 200 && r.body && Array.isArray(r.body.rows) && g.boardSeen) g.boardSeen.set(id, r);
+        }
+        if (r.status !== 200 || !r.body || !Array.isArray(r.body.rows)) { say(T.offline); you.textContent = ''; return; }
+        const { rows, me } = r.body;
+        if (!rows.length) say(T.empty);
+        else table.replaceChildren(row(['#', T.player, T.score, T.metres], 'rr-head'),
+            ...rows.map(x => row([`${x.rank}`, `${x.username}`, `${x.score}`, `${x.distance} m`], me && me.rank === x.rank ? 'rr-me' : '')));
+        you.classList.toggle('rr-dim', !me);
+        you.textContent = me ? T.you(me.rank, me.score, me.distance) : g.board.signedIn() ? T.none : T.guest;
+    }
     vol.value = Math.round(audio.volume * 100);
     vol.addEventListener('input', () => audio.setVolume(vol.value / 100));
     vol.addEventListener('change', () => audio.play('ui_click'));
