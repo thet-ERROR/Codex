@@ -1086,3 +1086,35 @@ describe('checkout', () => {
         assert.ok(overflow.inner <= 1, `content wider than the window: ${JSON.stringify(overflow)}`);
     }));
 });
+
+// The (i) beside a spec on the card's back used to say, in English on a Greek page, that the admin would add
+// details "soon" (asked 2026-12-01). Now it always explains the part, in the page's language, and shows the
+// admin's own note only when there is one.
+describe('the component window explains the part', () => {
+    const open = (page, specDetails) => page.evaluate(async (specDetails) => {
+        const { state } = await import('/js/state.js');
+        state.currentGalleryPC = { specs: { gpu: 'RTX 4070', case: 'Lancool 216' }, specDetails };
+        window.openSpecInfo('gpu');
+        await new Promise(r => setTimeout(r, 450));
+        const txt = (id) => document.getElementById(id).textContent.trim();
+        return { title: txt('spec-info-title'), value: txt('spec-info-value'), what: txt('spec-info-what'), note: txt('spec-info-desc'),
+            noteShown: !document.getElementById('spec-info-note').hidden, ico: document.getElementById('spec-info-ico').className,
+            all: document.getElementById('spec-info-modal').textContent };
+    }, specDetails);
+    it('in Greek: the part by name, what this system has, what it does; no note when the admin wrote none', () => withPage({ locale: 'el-GR' }, async (page) => {
+        const w = await open(page, {});
+        assert.equal(w.title, 'Κάρτα γραφικών (GPU)');
+        assert.equal(w.value, 'RTX 4070');
+        assert.match(w.what, /FPS/);
+        assert.equal(w.noteShown, false);
+        assert.match(w.ico, /ph-graphics-card/);
+        assert.doesNotMatch(w.all, /admin soon|Detailed specifications/);
+    }));
+    it('the admin note shows when there is one; in English the words are English', () => withPage({ locale: 'en-US' }, async (page) => {
+        const w = await open(page, { gpu: '12 GB, three fans' });
+        assert.equal(w.title, 'Graphics card (GPU)');
+        assert.match(w.what, /draws the picture/);
+        assert.equal(w.noteShown, true);
+        assert.equal(w.note, '12 GB, three fans');
+    }));
+});

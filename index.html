@@ -611,15 +611,18 @@ Type 'help' for a list of commands.
     </div>
 
     <div class="modal-overlay" id="spec-info-modal">
-        <div class="modal-content" style="width:400px; text-align:center; border-color: var(--neon-purple);">
+        <!-- What a part is (the (i) beside a spec on the card's back, js/modules/gallery.js openSpecInfo): the part's
+             icon, what this system has, what the part does in plain words (always there), and the admin's own
+             note on this system's part when there is one -->
+        <div class="modal-content" style="width:420px;">
             <button type="button" class="close-modal" onclick="closeModal('spec-info-modal')" data-i18n-aria="closeLabel" aria-label="Close">X</button>
-            <div style="font-size: 3rem; color: var(--neon-purple); margin-bottom: 10px;">
-                <i class="ph-duotone ph-cpu"></i>
+            <h2 class="modal-title" id="spec-info-title">COMPONENT</h2>
+            <div class="spec-hero">
+                <span class="spec-ico" aria-hidden="true"><i class="ph-duotone ph-cpu" id="spec-info-ico"></i></span>
+                <div class="spec-have"><small data-i18n="specInThis">In this system</small><strong id="spec-info-value"></strong></div>
             </div>
-            <h2 class="modal-title" id="spec-info-title" style="color:var(--neon-purple); font-size: 1.5rem; letter-spacing: 2px;">COMPONENT INFO</h2>
-            <p class="modal-text" id="spec-info-desc" style="color: #ccc; font-size: 0.95rem; line-height: 1.6;">
-                Technical data incoming...
-            </p>
+            <p class="spec-what"><span class="spec-label" data-i18n="specWhatLabel">What it does</span><span id="spec-info-what"></span></p>
+            <p class="spec-note" id="spec-info-note" hidden><span class="spec-label" data-i18n="specNoteLabel">About this one</span><span id="spec-info-desc"></span></p>
         </div>
     </div>
 
@@ -1035,7 +1038,7 @@ Type 'help' for a list of commands.
                 <li><i class="ph-bold ph-medal" aria-hidden="true"></i><span data-i18n="rankInfoXp">Earn XP from achievements: confirm your email, save systems to your wishlist, vote, write a review and more.</span></li>
                 <li><i class="ph-bold ph-trend-up" aria-hidden="true"></i><span data-i18n="rankInfoRank">Each rank has an XP threshold. The bar shows how far you are from the next one.</span></li>
                 <li><i class="ph-bold ph-gift" aria-hidden="true"></i><span data-i18n="rankInfoSpins">Some ranks give bonus wheel spins. They are saved for you and used after your 3 daily attempts, without delaying them.</span></li>
-                <li><i class="ph-bold ph-palette" aria-hidden="true"></i><span data-i18n="rankInfoColors">Some ranks unlock an accent colour — Ultraviolet, Arctic, Phantom — that you can only get this way, never on the wheel.</span></li>
+                <li><i class="ph-bold ph-palette" aria-hidden="true"></i><span data-i18n="rankInfoColors">Elite Agent (700 XP) unlocks the Arctic theme, which you can only get this way, never on the wheel.</span></li>
                 <li><i class="ph-bold ph-seal-check" aria-hidden="true"></i><span data-i18n="rankInfoBadge">Your rank shows as a badge on your profile and next to your name on the reviews you write while signed in.</span></li>
             </ol>
             <p class="rank-info-note"><i class="ph-bold ph-check-circle" aria-hidden="true"></i> <span data-i18n="rankInfoOnce">Each reward is given once — the first time you reach that rank.</span></p>
