@@ -1130,3 +1130,19 @@ describe('the component window explains the part', () => {
         assert.equal(w.note, '12 GB, three fans');
     }));
 });
+
+// The starter packs' pictures (the owner's robot mascot, Dec 2026): all three load, and on a phone banner
+// the picture sits low enough that the robot is in it, not cut at the chin
+describe('the starter pack pictures', () => {
+    for (const [label, width, height, mobile] of [['desktop', 1440, 900, false], ['phone', 390, 844, true]]) {
+        it(`all three pictures load — ${label}`, () => withPage({ width, height, mobile }, async (page) => {
+            await page.evaluate(() => window.switchTab('starter'));
+            await page.waitForFunction(() => [...document.querySelectorAll('#starter-menu .pack-art')].every(i => i.complete && i.naturalWidth > 0), null, { timeout: 10000 });
+            const arts = await page.evaluate(() => [...document.querySelectorAll('#starter-menu .pack-art')].map(i => ({
+                pack: i.closest('.pack-card').dataset.pack, w: i.naturalWidth, h: i.naturalHeight, pos: getComputedStyle(i).objectPosition })));
+            assert.deepEqual(arts.map(a => a.pack), ['gaming', 'streaming', 'coding']);
+            for (const a of arts) assert.deepEqual([a.w, a.h], [600, 600], `${a.pack} is the 600×600 picture`);
+            if (mobile) for (const a of arts) assert.match(a.pos, /78%$/, `${a.pack} banner shows the robot`);
+        }));
+    }
+});
