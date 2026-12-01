@@ -370,7 +370,8 @@
     #agent-dashboard-modal .dossier-panel { overflow-y: auto; overscroll-behavior: contain; margin-right: -8px; padding-right: 8px; scrollbar-color: var(--d-purple) transparent; scrollbar-width: thin; }
 }
 
-/* --- phone: the window scrolls as one; tabs stuck to its top (icon over label), footer to its bottom --- */
+/* --- phone: the window scrolls as one; tabs stuck to its top (icon over label). The footer is NOT stuck
+   (owner, 2026-11-23): stuck over a short screen it covered the coupons, so SIGN OUT sits at the window's end --- */
 @media (max-width: 768px) {
     #agent-dashboard-modal .dossier-box { padding: 14px 14px 0 !important; border-radius: 20px !important; }
     #agent-dashboard-modal .dossier-header { padding: 12px; }
@@ -383,7 +384,9 @@
     #agent-dashboard-modal .dossier-tab { flex-direction: column; gap: 3px; min-height: 58px; padding: 6px 4px; border-radius: 14px; font-size: 0.62rem; letter-spacing: 0; }
     #agent-dashboard-modal .dossier-tab i { font-size: 1.2rem; }
     #agent-dashboard-modal .dtab-count { position: absolute; top: 3px; right: 4px; padding: 0 5px; font-size: 0.58rem; max-width: 4.5em; }
-    #agent-dashboard-modal .dossier-footer { margin: 0 -14px; padding: 12px 14px 10px; gap: 8px; border-radius: 0 0 18px 18px; }
+    /* the window scrolls as one, so the sections keep their full height (shrunk, they spilled under SIGN OUT) */
+    #agent-dashboard-modal .dossier-panels, #agent-dashboard-modal .dossier-panel { flex: none; }
+    #agent-dashboard-modal .dossier-footer { position: static; margin: 8px -14px 0; padding: 12px 14px 10px; gap: 8px; border-radius: 0 0 18px 18px; background: none; }
     #agent-dashboard-modal .dossier-tube { height: 26px; }
     #agent-dashboard-modal .tube-glass { height: 12px; }
     #agent-dashboard-modal .tube-cap { height: 18px; width: 12px; }
