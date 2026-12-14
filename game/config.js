@@ -203,7 +203,7 @@ export const ATTACKS = {
         damage: 1,
         // (asked 2026-11-27, more to do with it) a RAM on the ball while it rolls low sends it back the other
         // way, a bowling ball: it takes out every enemy it meets (the boss takes bossDamage and stops it) and
-        // never hurts the hero. And falling onto the bot from above while it is curled or a ball crushes it:
+        // never hurts the hero. And falling onto the bot from above (walking, curled or a ball) crushes it:
         // his feet within `band` px of its top; he bounces up (bounce px/s) with his double jump back.
         bowl: { speed: 760, bossDamage: 3 },
         stomp: { band: 30, bounce: 760 }
