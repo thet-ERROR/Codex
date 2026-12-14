@@ -15,7 +15,7 @@ async function withPage(opts, body) {
     try { await body(page); } finally { await page.context().close(); }
 }
 
-const pick = async (page) => { await page.locator('#main-card .btn-card-compare').click(); await page.waitForTimeout(250); };
+const pick = async (page) => { await page.locator('#main-card .card-vs').click(); await page.waitForTimeout(250); };
 const next = async (page, name) => { await page.keyboard.press('ArrowRight'); await page.waitForFunction(n => document.querySelector('#main-card .tc-name')?.textContent === n, name); };
 const picked = (page) => page.evaluate(() => import('./js/state.js').then(m => m.state.compareList.map(p => p.name)));
 const strip = (page) => page.evaluate(() => { const s = document.getElementById('compare-float'); return { shown: getComputedStyle(s).display !== 'none', half: s.classList.contains('half'), active: s.classList.contains('active') }; });
@@ -24,10 +24,11 @@ describe('the VS strip: clearing the comparison', () => {
     it('with one PC picked, ✕ clears it, the strip goes and the card\'s button is back to "compare"', () => withPage({}, async (page) => {
         await pick(page);
         assert.deepEqual(await strip(page), { shown: true, half: true, active: false });
+        assert.equal(await page.locator('#main-card .card-vs').getAttribute('aria-pressed'), 'true');
         await page.locator('#compare-float .cf-clear').click();
         assert.deepEqual(await picked(page), []);
         assert.equal((await strip(page)).shown, false);
-        assert.match(await page.locator('#main-card .btn-card-compare').innerText(), /ΣΥΓΚΡΙΣΗ|Σύγκριση/i);
+        assert.equal(await page.locator('#main-card .card-vs').getAttribute('aria-pressed'), 'false');
     }));
 
     it('with two picked, ✕ clears both and does not open the comparison', () => withPage({}, async (page) => {

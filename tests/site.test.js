@@ -1224,3 +1224,43 @@ describe('the profile achievements on a phone', () => {
         assert.deepEqual(lock, ['none', 'pan-y', 'hidden']);
     }));
 });
+
+// Owner, 2026-12-14: a first-time visitor should see what the PC is, who sells it and where to buy
+describe('the card sells: parts, promise, buy button', () => {
+    const card = (page) => page.evaluate(() => ({
+        btn: document.querySelector('#main-card .btn-card-inspect').textContent.trim(),
+        specs: [...document.querySelectorAll('#main-card .tc-spec')].map(s => [s.querySelector('dt').textContent.trim(), s.querySelector('dd').textContent]),
+        h: document.getElementById('main-card').offsetHeight,   // not the rect: the swipe scales it for a moment
+        cut: [...document.querySelectorAll('#main-card .tc-spec dd')].some(d => d.scrollHeight > d.clientHeight + 2 || d.scrollWidth > d.clientWidth + 1),
+        bottom: document.querySelector('#main-card .btn-card-inspect').getBoundingClientRect().bottom, promise: document.getElementById('stage-promise').textContent
+    }));
+    const next = async (page) => { await page.evaluate(() => window.swipeCard(1)); await page.waitForTimeout(700); };
+    // as typed in the admin: loose case and spaces, a long name, a part left empty
+    const pcPatch = { 0: { stock: 2, specs: { cpu: 'ryzen 5 2600', gpu: 'Gtx 1660 Super ', ram: '16gb Ram Ddr4' } }, 1: { stock: 1, specs: { cpu: 'Intel I7 3930K ', gpu: 'rx 570', ram: '32GB RAM' } }, 2: { stock: 0, specs: { cpu: 'Ryzen 9 9850X3D', gpu: '', ram: '16gb ram ' } } };
+
+    for (const [width, height, mobile] of [[390, 844, true], [360, 740, true], [1366, 768, false]]) {
+        it(`the three parts are tidy and whole, every card is one height — ${width}`, () => withPage({ width, height, mobile, locale: 'el-GR', pcPatch }, async (page) => {
+            const seen = [await card(page)];
+            for (let i = 0; i < 2; i++) { await next(page); seen.push(await card(page)); }
+            const by = (cpu) => seen.find(s => s.specs[0][1] === cpu);
+            assert.deepEqual(by('Ryzen 5 2600').specs, [['CPU', 'Ryzen 5 2600'], ['GPU', 'GTX 1660 Super'], ['RAM', '16GB DDR4']]);
+            assert.deepEqual(by('Intel i7 3930K').specs[1], ['GPU', 'RX 570']);
+            assert.deepEqual(by('Ryzen 9 9850X3D').specs.slice(1), [['GPU', '—'], ['RAM', '16GB']]);
+            assert.equal(new Set(seen.map(s => s.h)).size, 1, 'one height');
+            assert.ok(seen.every(s => !s.cut), 'no name is cut');
+            assert.equal(by('Ryzen 5 2600').btn, 'Δες & αγόρασε');
+            assert.equal(by('Ryzen 9 9850X3D').btn, 'Δες λεπτομέρειες', 'a sold-out one does not say buy');
+            assert.match(seen[0].promise, /εγγύηση/);
+            if (height >= 768) assert.ok(seen[0].bottom <= height - (mobile ? 60 : 0), 'the button is in view without scrolling');
+        }));
+    }
+    it('the promise stands where PCs are sold, not over the vote; the count keeps its words for a screen reader', () => withPage({ width: 1366, height: 768 }, async (page) => {
+        const on = () => page.evaluate(() => !document.getElementById('stage-promise').classList.contains('hidden'));
+        assert.equal(await page.locator('#stage-count').getAttribute('aria-label'), '3 systems');
+        assert.equal(await on(), true);
+        await page.evaluate(() => window.switchTab('vote'));
+        assert.equal(await on(), false);
+        await page.evaluate(() => window.switchTab('starter'));
+        assert.equal(await on(), true);
+    }));
+});

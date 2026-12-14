@@ -133,5 +133,4 @@
        Three lines plus a "more" toggle (renderCard in js/modules/catalog.js) keeps it on screen. */
     .sys-brief:not(.expanded) .sys-brief-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
     .btn-card-inspect { padding: 11px !important; font-size: 0.9rem !important; margin-top: 3px !important; }
-    .btn-card-compare { padding: 8px !important; margin-top: 6px !important; }
 }

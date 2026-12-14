@@ -14,6 +14,9 @@
 .sh-line { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, rgb(var(--v-main) / 0.55)); }
 .sh-row .sh-line:last-child { background: linear-gradient(90deg, rgb(var(--v-main) / 0.55), transparent); }
 .sh-title { margin: 0; font-family: var(--font-ui); font-weight: 800; font-size: 1.35rem; letter-spacing: 3px; text-transform: uppercase; color: #fff; white-space: nowrap; text-shadow: 0 0 18px rgb(var(--v-main) / calc(0.35 * var(--glow))); }
+/* Who we are, in one line, under the title */
+.sh-promise { margin: 0; color: #cfc8e2; font-family: var(--font-body); font-size: 0.85rem; line-height: 1.35; text-align: center; }
+.sh-row .sh-count { flex: none; margin: 0 0 0 -4px; padding: 2px 9px; }
 /* How many systems: a chip with the accent colour and a small light, calm rather than loud */
 .sh-count { display: inline-flex; align-items: center; gap: 6px; margin-top: 2px; padding: 3px 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.05); color: #e6e6ec; font-family: var(--font-ui); font-weight: 700; font-size: 0.72rem; letter-spacing: 1px; }
 .sh-count::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--neon-green); box-shadow: 0 0 6px rgb(var(--a-rgb) / var(--glow)); }
@@ -84,9 +87,6 @@ body.night-mode #main-card, body.night-mode .holo-card { background: var(--card-
 
 .btn-card-inspect { width: 100%; padding: 14px; background: rgb(var(--v-main) / 0.1); border: 1px solid var(--neon-purple); color: #fff; font-family: var(--font-ui); font-weight: 700; font-size: 1rem; text-transform: uppercase; cursor: pointer; transition: 0.3s; margin-top: 5px; border-radius: 6px; }
 .btn-card-inspect:hover { background: var(--neon-purple); color: #fff; box-shadow: 0 0 20px rgb(var(--v-main) / var(--glow)); }
-.btn-card-compare { width: 100%; margin-top: 8px; font-size: 0.75rem; background: transparent; border: 1px dashed var(--neon-green); color: var(--neon-green); padding: 6px; cursor: pointer; font-family: var(--font-ui); transition: 0.3s; border-radius: 4px; text-transform: uppercase; }
-.btn-card-compare:hover { background: rgb(var(--a-rgb) / 0.1); color: #fff; border-style: solid; box-shadow: 0 0 10px rgb(var(--a-rgb) / var(--glow)); }
-.btn-card-compare.selected { background: var(--neon-green); color: #000; border: 1px solid var(--neon-green); font-weight: bold; box-shadow: 0 0 15px rgb(var(--a-rgb) / var(--glow)); }
 
 /* Phone-only swipe hint (shown and styled in mobile.css); never on desktop */
 .swipe-hint { display: none; }
@@ -103,8 +103,8 @@ body.night-mode #main-card, body.night-mode .holo-card { background: var(--card-
 .card-ghost *, .card-ghost *::before, .card-ghost *::after { animation: none !important; transition: none !important; }
 
 /* Instant press feedback on the card's buttons: the colour change is a 0.3s fade, the squeeze is immediate */
-.btn-card-inspect, .btn-card-compare { transition: background-color 0.2s, box-shadow 0.2s, color 0.2s, transform 0.08s; }
-.btn-card-inspect:active, .btn-card-compare:active { transform: scale(0.97); }
+.btn-card-inspect { transition: background-color 0.2s, box-shadow 0.2s, color 0.2s, transform 0.08s; }
+.btn-card-inspect:active { transform: scale(0.97); }
 @media (prefers-reduced-motion: reduce) { .card-ghost { display: none; } }
 
 .nav-arrow { background: rgba(255,255,255,0.05); color: #fff; width: 40px; height: 80px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; cursor: pointer; clip-path: polygon(0 20%, 100% 0, 100% 100%, 0 80%); transition: 0.3s; }

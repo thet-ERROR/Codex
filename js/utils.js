@@ -98,6 +98,18 @@ export function lampInfo(pc) {
     return null;
 }
 
+// --- SPECS ON THE CARD ---
+// The admin types the parts freely ("ryzen 5 2600", "16gb Ram Ddr4", "Gtx 1660 Super "). On the card's three
+// small boxes they are written one way; the box already says RAM, so the word goes. INSPECT keeps the original.
+export function shortSpec(kind, value) {
+    let s = String(value ?? '').trim().replace(/\s+/g, ' ');
+    if (kind === 'ram') s = s.replace(/\s*\bram\b/ig, '').trim();
+    return s.replace(/(\d)\s*(gb|tb)\b/ig, (m, n, u) => n + u.toUpperCase())
+        .replace(/\b(gtx|rtx|rx|arc|ddr\d?)\b/ig, m => m.toUpperCase())
+        .replace(/\b(ryzen|intel|core|radeon|geforce|nitro|super)\b/ig, m => m === m.toUpperCase() && m.length > 3 ? m : m[0].toUpperCase() + m.slice(1).toLowerCase())
+        .replace(/\bi([3579])\b/ig, 'i$1');
+}
+
 // --- EARLY ACCESS ---
 // A community drop unlocked before its vote ended is members-only until then (server.js
 // resolveVoteEvent sets membersOnlyUntil). The checkout is a WhatsApp message, so this is enforced

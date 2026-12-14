@@ -34,7 +34,7 @@ const translations = {
         armoryLocked: "Οπλοστάσιο κλειδωμένο", voteProgressLabel: "Πρόοδος",
         vsModeReady: "Λειτουργία VS έτοιμη", vsHalf: "1/2 · πρόσθεσε άλλο ένα", vsAddOne: "Διάλεξε ακόμα ένα σύστημα για να τα συγκρίνεις", chatTop: "Βοήθεια επιλογής", chatBtn: "Sniffy · Βοήθεια επιλογής", chatBack: "ΠΙΣΩ",
 
-        extrasLabel: "Επιπλέον επιλογές", inspectTabLore: "Στοιχεία μονάδας",
+        extrasLabel: "Έξτρα", inspectTabLore: "Περιγραφή",
         storageLabel: "Επέκταση αποθηκευτικού χώρου", storageOptStandard: "Στάνταρ (χωρίς επιπλέον)",
         storageOptHdd: "+ 1TB HDD", storageOptSsd: "+ 1TB SSD",
 
@@ -175,7 +175,7 @@ const translations = {
         couponUsed: "Χρησιμοποιήθηκε", couponValidUntil: "Ισχύει έως {until}", couponCopy: "Αντιγραφή κωδικού", couponCopied: "Ο κωδικός {code} αντιγράφηκε",
         cartCouponLabel: "Κουπόνι", cartCouponNone: "Χωρίς κουπόνι", cartCouponLine: "Έκπτωση κουπονιού (-{p}%)",
         // Τίτλος πάνω από την κάρτα (renderStageHeading στο catalog.js)
-        stageLive: "Διαθέσιμα συστήματα", stageStarter: "Διάλεξε πακέτο", stagePack: "Πακέτο {pack}", stageVote: "Κοινοτική ψηφοφορία",
+        stageLive: "Διαθέσιμα συστήματα", stagePromise: "Έτοιμα PC · με εγγύηση · επιστροφή 14 ημερών", stageStarter: "Διάλεξε πακέτο", stagePack: "Πακέτο {pack}", stageVote: "Κοινοτική ψηφοφορία",
         packGamingDesc: "Esports και βαριά AAA παιχνίδια", packStreamingDesc: "Παίζεις και κάνεις stream μαζί", packCodingDesc: "Development, πολλά παράθυρα, αθόρυβο",
         packSoon: "Έρχονται σύντομα",
         stageCountOne: "1 σύστημα", stageCountMany: "{n} συστήματα", stageEmpty: "Δεν υπάρχουν συστήματα εδώ ακόμα — έρχονται σύντομα.",
@@ -222,7 +222,7 @@ const translations = {
         flavorA2: "Αξιόπιστη ισχύς για όσους παίρνουν το παιχνίδι τους στα σοβαρά.",
         flavorB1: "Κάθε θρύλος ξεκινά από κάπου. Ο δικός σου ξεκινά εδώ.",
         flavorB2: "Σταθερό, αξιόπιστο, έτοιμο να τρέξει. Το πρώτο βήμα στην αρένα.",
-        classifiedBrief: ">// ΣΤΟΙΧΕΙΑ ΜΟΝΑΔΑΣ", inspectSystemBtn: "Επιθεώρηση συστήματος", addedToVs: "Προστέθηκε στο VS", compareBtn: "Σύγκριση",
+        classifiedBrief: ">// ΠΕΡΙΓΡΑΦΗ", inspectSystemBtn: "Επιθεώρηση συστήματος", cardBuyBtn: "Δες & αγόρασε", cardSeeBtn: "Δες λεπτομέρειες", addedToVs: "Προστέθηκε στο VS", compareBtn: "Σύγκριση",
         descFallback: "Αναλυτικές προδιαγραφές για αυτό το σύστημα.", taglineFallback: "Εξουσιοδοτημένη κατασκευή συστήματος", systemDetailsFallback: "Στοιχεία συστήματος",
 
         menuDashboard: "Πίνακας ελέγχου", menuSignOut: "Αποσύνδεση", menuSignIn: "Σύνδεση", menuRegister: "Εγγραφή",
@@ -263,7 +263,7 @@ const translations = {
         connectionErrorAlert: "⚠️ Σφάλμα σύνδεσης!\nΟ διακομιστής δεν ανταποκρίνεται.",
         alertAllFieldsReview: "Προσοχή: Όλα τα πεδία είναι υποχρεωτικά", alertTransmissionFailed: "Η αποστολή απέτυχε",
         alertServerError: "Σφάλμα διακομιστή", alertSelectErrorProtocol: "⚠️ Προσοχή: Επίλεξε έγκυρο πρωτόκολλο σφάλματος.",
-        loreFallback: "Σύστημα τακτικών επιχειρήσεων. Οι πλήρεις προδιαγραφές βρίσκονται στον φάκελο INSPECT. Απαιτείται εξουσιοδότηση.",
+        loreFallback: "Πάτα το μεγάλο κουμπί για να δεις όλες τις φωτογραφίες, κάθε εξάρτημα και τις επιπλέον επιλογές.",
         backToPacksBtn: "Πίσω στα packs",
 
         // Checkout (js/modules/checkout.js)
@@ -354,7 +354,7 @@ const translations = {
         armoryLocked: "ARMORY LOCKED", voteProgressLabel: "PROGRESS",
         vsModeReady: "VS MODE READY", vsHalf: "1/2 · ADD ONE MORE", vsAddOne: "Pick one more system to compare them", chatTop: "Buying help", chatBtn: "Sniffy · Buying help", chatBack: "BACK",
 
-        extrasLabel: "EXTRAS", inspectTabLore: "UNIT DATA",
+        extrasLabel: "EXTRAS", inspectTabLore: "DESCRIPTION",
         storageLabel: "Storage Expansion", storageOptStandard: "Standard (No Extra)",
         storageOptHdd: "+ 1TB HDD", storageOptSsd: "+ 1TB SSD",
 
@@ -495,7 +495,7 @@ const translations = {
         couponUsed: "Used", couponValidUntil: "Valid until {until}", couponCopy: "Copy code", couponCopied: "Code {code} copied",
         cartCouponLabel: "Coupon", cartCouponNone: "No coupon", cartCouponLine: "Coupon discount (-{p}%)",
         // Heading over the card (renderStageHeading in catalog.js)
-        stageLive: "Available systems", stageStarter: "Choose a pack", stagePack: "{pack} pack", stageVote: "Community vote",
+        stageLive: "Available systems", stagePromise: "Ready-built PCs · with warranty · 14-day returns", stageStarter: "Choose a pack", stagePack: "{pack} pack", stageVote: "Community vote",
         packGamingDesc: "Esports and heavy AAA games", packStreamingDesc: "Play and stream at the same time", packCodingDesc: "Development, many windows, quiet",
         packSoon: "Coming soon",
         stageCountOne: "1 system", stageCountMany: "{n} systems", stageEmpty: "No systems here yet — more are on the way.",
@@ -539,7 +539,7 @@ const translations = {
         flavorA2: "Reliable power for those who take their game seriously.",
         flavorB1: "Every legend starts somewhere. This is where yours begins.",
         flavorB2: "Solid, dependable, ready to run. The first step into the arena.",
-        classifiedBrief: ">// UNIT_DATA", inspectSystemBtn: "INSPECT SYSTEM", addedToVs: "ADDED TO VS", compareBtn: "COMPARE",
+        classifiedBrief: ">// DESCRIPTION", inspectSystemBtn: "INSPECT SYSTEM", cardBuyBtn: "See & buy", cardSeeBtn: "See details", addedToVs: "ADDED TO VS", compareBtn: "COMPARE",
         descFallback: "Detailed specifications for this system.", taglineFallback: "AUTHORIZED SYSTEM BUILD", systemDetailsFallback: "System Details",
 
         menuDashboard: "DASHBOARD", menuSignOut: "SIGN OUT", menuSignIn: "SIGN IN", menuRegister: "REGISTER",
@@ -578,7 +578,7 @@ const translations = {
         connectionErrorAlert: "⚠️ CONNECTION ERROR!\nThe server is not responding.",
         alertAllFieldsReview: "SYSTEM ALERT: ALL FIELDS REQUIRED", alertTransmissionFailed: "TRANSMISSION FAILED",
         alertServerError: "SERVER ERROR", alertSelectErrorProtocol: "⚠️ SYSTEM ALERT: Please select a valid Error Protocol.",
-        loreFallback: "Tactical operations system. Full specifications are available in the INSPECT file. Authorization required.",
+        loreFallback: "Press the big button to see all the photos, every part and the extra options.",
         backToPacksBtn: "BACK TO PACKS",
 
         // Checkout (js/modules/checkout.js)
