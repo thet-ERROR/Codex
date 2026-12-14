@@ -117,6 +117,7 @@
                         <span style="color:${statusColor}; font-weight:bold;">${statusText}</span> |
                         Stock: ${esc(pc.stock)}
                     </div>
+                    ${pc.condition ? '' : '<div class="cond-missing">⚠ Χωρίς κατάσταση (καινούργιο / μεταχειρισμένο)</div>'}
                     ${(() => { const h = pc.highlights || {}, el = (h.el || []).length, en = (h.en || []).length; return el && en ? '' : `<div class="hl-missing">⚠ ${!el && !en ? 'Χωρίς δυνατά σημεία' : `Χωρίς δυνατά σημεία στα ${!el ? 'ελληνικά' : 'αγγλικά'}`}</div>`; })()}
                 </div>
                 <div class="item-actions">
@@ -356,7 +357,7 @@
     function edit(id) {
         const pc = inventory.find(i=>i._id===id); if(!pc) return;
         fillOptions(pc);
-       ['name','stock','description','lore','loreEl','multitasking','status','category'].forEach(k => {
+       ['name','stock','description','lore','loreEl','multitasking','status','category','condition'].forEach(k => {
     if(document.getElementById(k)) document.getElementById(k).value = pc[k]||'';
 });
         $('price').value = centsToInput(pc.priceCents, pc.price);
@@ -387,6 +388,7 @@
         document.querySelectorAll('.col-left input, .col-left textarea').forEach(i=>i.value='');
         resetOptions(); // checkboxes/colour/number defaults the blanket .value='' above can't restore
         document.getElementById('stock').value='1';
+        $('condition').value = '';               // chosen afresh for every PC, never carried over
         document.getElementById('submit-btn').innerText = "UPLOAD SYSTEM";
         document.getElementById('cancel-btn').style.display = 'none';
     }
@@ -412,12 +414,16 @@
             return alert("ΤΙΜΗ: βάλε έγκυρο ποσό σε ευρώ (π.χ. 449 ή 449,99).");
         }
 
+// The customer must read it, so it is never left to chance
+        if (!$('condition').value) return alert("ΚΑΤΑΣΤΑΣΗ PC: διάλεξε Καινούργιο ή Μεταχειρισμένο.");
+
 const data = {
             name: document.getElementById('name').value,
             priceCents,
             stock: document.getElementById('stock').value,
             category: document.getElementById('category').value,
             status: document.getElementById('status').value,
+            condition: document.getElementById('condition').value,
             description: document.getElementById('description').value,
             lore: document.getElementById('lore') ? document.getElementById('lore').value : "", // Προσθήκη Lore
             loreEl: document.getElementById('loreEl') ? document.getElementById('loreEl').value : "",

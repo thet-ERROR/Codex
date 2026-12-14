@@ -9,7 +9,7 @@ import { state } from '../state.js';
 import { CONFIG } from '../config.js';
 import { api } from '../api.js';
 import { t, getLang } from '../i18n.js';
-import { esc, formatPrice } from '../utils.js';
+import { esc, formatPrice, conditionHTML } from '../utils.js';
 import { updateCartUI, cartCouponDiscount } from './cart.js';
 import { hydrateProfile } from './auth.js';
 
@@ -34,7 +34,7 @@ function renderSummary() {
     const { discount, coupon } = cartCouponDiscount(subtotal);
     box.innerHTML = state.cart.map(item => `
         <div class="co-line">
-            <span class="co-line-name">${esc(item.name)}${(item.options || []).map(o => `<small>+ ${esc(String(o.label).replace(/^\+\s*/, ''))}</small>`).join('')}</span>
+            <span class="co-line-name">${esc(item.name)} ${conditionHTML(item)}${(item.options || []).map(o => `<small>+ ${esc(String(o.label).replace(/^\+\s*/, ''))}</small>`).join('')}</span>
             <b>${formatPrice(item.priceCents)}</b>
         </div>`).join('') +
         (discount ? `<div class="co-line co-line-discount"><span>${esc(t('cartCouponLine', { p: coupon.percent }))}</span><b>-${formatPrice(discount)}</b></div>` : '') +

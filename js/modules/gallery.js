@@ -1,7 +1,7 @@
 // js/modules/gallery.js
 import { state } from '../state.js';
 import { t, getLang } from '../i18n.js';
-import { esc, formatPrice, priceCentsOf, stockState, stockLabel, membersOnlyActive, PACK_ICONS } from '../utils.js';
+import { esc, formatPrice, priceCentsOf, stockState, stockLabel, membersOnlyActive, PACK_ICONS, conditionHTML } from '../utils.js';
 
 // --- EXTRAS: normalisation, pricing, image sets ---
 
@@ -328,6 +328,8 @@ export function openGallery(pc, opts) {
     const elLivePrice = document.getElementById('yg-price-live');
     // A community drop without a price is "coming soon", not 0,00 €
     if(elLivePrice) elLivePrice.innerText = state.currentGalleryPC.priceTbd ? t('votePriceTbd') : formatPrice(priceCentsOf(state.currentGalleryPC));
+    const elCond = document.getElementById('yg-cond');
+    if (elCond) elCond.innerHTML = conditionHTML(state.currentGalleryPC);
     
     // Builds the extras this particular PC offers, then prices them (sets #yg-price-live).
     // Skipped for the vote drop, which has nothing to configure.

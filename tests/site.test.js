@@ -1264,3 +1264,33 @@ describe('the card sells: parts, promise, buy button', () => {
         assert.equal(await on(), true);
     }));
 });
+
+// The shop sells both, so every PC says which, from the card to the checkout (owner, 2026-12-14)
+describe('new or used', () => {
+    const pcPatch = { 0: { stock: 2, condition: 'used', priceCents: 112990 }, 1: { stock: 2, condition: 'new' }, 2: { stock: 2 } };
+    for (const [width, height, mobile] of [[390, 844, true], [360, 740, true], [320, 640, true], [1366, 768, false]]) {
+        it(`beside the price on the card, whole — ${width}`, () => withPage({ width, height, mobile, locale: 'el-GR', pcPatch }, async (page) => {
+            const m = await page.evaluate(() => { const p = document.querySelector('#main-card .tc-price'), c = p.querySelector('.pc-cond').getBoundingClientRect(), b = p.getBoundingClientRect();
+                return { text: p.querySelector('.pc-cond').textContent, inside: c.left >= b.left && c.right <= b.right, cut: p.scrollWidth > p.clientWidth + 1, h: document.getElementById('main-card').offsetHeight, size: parseFloat(getComputedStyle(p.querySelector('.pc-cond')).fontSize) }; });
+            assert.deepEqual([m.text, m.inside, m.cut], ['Μεταχειρισμένο', true, false]);
+            assert.ok(m.size >= 11);
+            await page.evaluate(() => window.swipeCard(1)); await page.waitForTimeout(700);
+            assert.equal(await page.locator('#main-card .pc-cond').textContent(), 'Καινούργιο');
+            await page.evaluate(() => window.swipeCard(1)); await page.waitForTimeout(700);
+            assert.equal(await page.locator('#main-card .pc-cond').count(), 0);
+            assert.equal(await page.evaluate(() => document.getElementById('main-card').offsetHeight), m.h, 'as tall as one nobody marked');
+        }));
+    }
+    it('it follows the PC into INSPECT, the cart and the checkout; a PC nobody marked says nothing', () => withPage({ width: 1366, height: 768, pcPatch: { 0: pcPatch[0] } }, async (page) => {
+        await page.locator('.btn-card-inspect').first().click();
+        await page.locator('#yg-cond .pc-cond').waitFor();
+        assert.equal(await page.locator('#yg-cond').textContent(), 'Used');
+        await page.locator('#yg-add-cart').click();
+        assert.equal(await page.locator('#mini-cart-items .pc-cond').textContent(), 'Used');
+        await page.evaluate(() => window.openCheckout());
+        assert.equal(await page.locator('#co-summary-lines .pc-cond').textContent(), 'Used');
+        await page.evaluate(() => { window.closeModal('checkout-modal'); window.swipeCard(1); });
+        await page.waitForTimeout(700);
+        assert.equal(await page.locator('#main-card .pc-cond').count(), 0);
+    }));
+});

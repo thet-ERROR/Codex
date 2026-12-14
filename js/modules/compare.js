@@ -1,6 +1,6 @@
 // js/modules/compare.js
 import { state } from '../state.js';
-import { esc, escUrl, formatPrice, priceCentsOf, stockState, stockLabel } from '../utils.js';
+import { esc, escUrl, formatPrice, priceCentsOf, stockState, stockLabel, conditionHTML } from '../utils.js';
 
 export function toggleCompare(id, btnElement) { 
     // Παίρνουμε το τρέχον PC που βλέπει ο χρήστης
@@ -175,6 +175,7 @@ function renderComparison(a, b, t) {
             <div class="vs-name">${esc(p.name)}</div>
             <div class="vs-price-line">
                 <span class="vs-price">${formatPrice(price)}</span>
+                ${conditionHTML(p)}
                 ${price > other ? `<span class="vs-price-diff">+${formatPrice(price - other)}</span>` : ''}
             </div>
         </div>`;

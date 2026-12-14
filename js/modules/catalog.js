@@ -1,6 +1,6 @@
 // js/modules/catalog.js
 import { state } from '../state.js';
-import { esc, escUrl, formatPrice, priceCentsOf, stockState, stockLabel, lampInfo, membersOnlyActive, formatShortDateTime, PACK_ICONS, photoAt, shortSpec } from '../utils.js';
+import { esc, escUrl, formatPrice, priceCentsOf, stockState, stockLabel, lampInfo, membersOnlyActive, formatShortDateTime, PACK_ICONS, photoAt, shortSpec, conditionHTML } from '../utils.js';
 import { getOptions } from './gallery.js';
 import { getLang } from '../i18n.js';
 
@@ -286,7 +286,7 @@ function buildCard() {
                 ${(pc.communityDrop || membersOnlyActive(pc)) ? `<div class="tc-flags">${pc.communityDrop ? `<div class="community-badge"><i class="ph-fill ph-users-three"></i> ${esc(window.t ? window.t('communityDropBadge') : 'COMMUNITY DROP')}</div>` : ''}${membersOnlyActive(pc) ? `<div class="members-badge"><i class="ph-fill ph-lock-key"></i> ${esc(window.t ? window.t('membersOnlyBadge', { until: formatShortDateTime(pc.membersOnlyUntil) }) : 'MEMBERS FIRST')}</div>` : ''}</div>` : ''}
             </div>
             <div class="tc-type">
-                <div class="tc-row"><div class="tc-price">${formatPrice(priceCentsOf(pc))}</div>${stockHTML}</div>
+                <div class="tc-row"><div class="tc-price">${formatPrice(priceCentsOf(pc))}${stockHTML ? '' : conditionHTML(pc)}</div>${stockHTML}</div>
             </div>
             <dl class="tc-specs">${CARD_SPECS.map(([k, icon]) => `<div class="tc-spec"><dt><i class="ph-fill ${icon}" aria-hidden="true"></i>${k.toUpperCase()}</dt><dd>${esc(shortSpec(k, pc.specs && pc.specs[k]) || '—')}</dd></div>`).join('')}</dl>
             <div class="tc-tabs" role="tablist">

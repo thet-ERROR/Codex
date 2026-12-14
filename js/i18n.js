@@ -222,7 +222,7 @@ const translations = {
         flavorA2: "Αξιόπιστη ισχύς για όσους παίρνουν το παιχνίδι τους στα σοβαρά.",
         flavorB1: "Κάθε θρύλος ξεκινά από κάπου. Ο δικός σου ξεκινά εδώ.",
         flavorB2: "Σταθερό, αξιόπιστο, έτοιμο να τρέξει. Το πρώτο βήμα στην αρένα.",
-        classifiedBrief: ">// ΠΕΡΙΓΡΑΦΗ", inspectSystemBtn: "Επιθεώρηση συστήματος", cardBuyBtn: "Δες & αγόρασε", cardSeeBtn: "Δες λεπτομέρειες", addedToVs: "Προστέθηκε στο VS", compareBtn: "Σύγκριση",
+        classifiedBrief: ">// ΠΕΡΙΓΡΑΦΗ", inspectSystemBtn: "Επιθεώρηση συστήματος", cardBuyBtn: "Δες & αγόρασε", condNew: "Καινούργιο", condUsed: "Μεταχειρισμένο", cardSeeBtn: "Δες λεπτομέρειες", addedToVs: "Προστέθηκε στο VS", compareBtn: "Σύγκριση",
         descFallback: "Αναλυτικές προδιαγραφές για αυτό το σύστημα.", taglineFallback: "Εξουσιοδοτημένη κατασκευή συστήματος", systemDetailsFallback: "Στοιχεία συστήματος",
 
         menuDashboard: "Πίνακας ελέγχου", menuSignOut: "Αποσύνδεση", menuSignIn: "Σύνδεση", menuRegister: "Εγγραφή",
@@ -539,7 +539,7 @@ const translations = {
         flavorA2: "Reliable power for those who take their game seriously.",
         flavorB1: "Every legend starts somewhere. This is where yours begins.",
         flavorB2: "Solid, dependable, ready to run. The first step into the arena.",
-        classifiedBrief: ">// DESCRIPTION", inspectSystemBtn: "INSPECT SYSTEM", cardBuyBtn: "See & buy", cardSeeBtn: "See details", addedToVs: "ADDED TO VS", compareBtn: "COMPARE",
+        classifiedBrief: ">// DESCRIPTION", inspectSystemBtn: "INSPECT SYSTEM", cardBuyBtn: "See & buy", condNew: "New", condUsed: "Used", cardSeeBtn: "See details", addedToVs: "ADDED TO VS", compareBtn: "COMPARE",
         descFallback: "Detailed specifications for this system.", taglineFallback: "AUTHORIZED SYSTEM BUILD", systemDetailsFallback: "System Details",
 
         menuDashboard: "DASHBOARD", menuSignOut: "SIGN OUT", menuSignIn: "SIGN IN", menuRegister: "REGISTER",

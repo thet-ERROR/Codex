@@ -93,6 +93,17 @@
 /* The one thing to press: it has the whole row (compare is the VS on the photo) */
 .tc-actions .btn-card-inspect:not(.vote-inspect) { font-size: max(15px, 4.2cqw) !important; }
 
+/* New or used, by the price: on the card, in INSPECT, in the comparison, the cart and at checkout. Two colours
+   and always the word, so it never rests on the colour alone */
+.pc-cond {
+    display: inline-block; flex: none; padding: 4px 10px; border: 1px solid #f5b84a; border-radius: 999px; background: rgba(245, 184, 74, 0.12); color: #ffd58a;
+    font-family: var(--font-ui); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.2px; line-height: 1.2; text-shadow: none; text-transform: none; white-space: nowrap;
+}
+.pc-cond.new { border-color: #3ddc84; background: rgba(61, 220, 132, 0.1); color: #8df0b8; }
+.tc-price .pc-cond { margin: -5px 0; }   /* never taller than the price: every card is one height */
+.tc-price:has(.pc-cond), .yg-price-section:has(.pc-cond) { gap: 12px; }
+.mc-name .pc-cond, .co-line-name .pc-cond { padding: 2px 8px; font-size: 0.7rem; }
+
 /* Compare: a round VS on the photo, under the wishlist target and the same size; lit while this PC is in the
    duel (the strip above the buttons shows who is in it) */
 .card-vs {
