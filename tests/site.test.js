@@ -908,11 +908,11 @@ describe('the vote card (UI brief 06)', () => {
         assert.equal(m.tubeHidden, 'true');
     }));
     for (const [label, width, height] of [['phone 390', 390, 844], ['phone 360', 360, 740]]) {
-        it(`unlocked: SEE IT IN LIVE DROPS and INSPECT are full-size and reachable, nothing sideways — ${label}`, () => withPage({ width, height }, async (page) => {
+        it(`unlocked: the buy button and the one for the next vote are full-size and reachable, nothing sideways — ${label}`, () => withPage({ width, height }, async (page) => {
             await openVote(page, drop({ phase: 'unlocked', status: 'unlocked', currentVotes: 10, pcId: 'pc1' }));
             const m = await page.evaluate(() => {
                 const card = document.getElementById('vote-container').getBoundingClientRect();
-                const ins = document.querySelector('.vote-inspect');
+                const ins = document.getElementById('v-next');
                 // Scrolled all the way down, as a visitor would: the page leaves room for the bottom bar
                 window.scrollTo(0, document.scrollingElement.scrollHeight);
                 const r = ins.getBoundingClientRect();
@@ -925,7 +925,7 @@ describe('the vote card (UI brief 06)', () => {
             assert.equal(m.fitsWide, true);
             assert.equal(m.action, 'golive');
             assert.ok(m.btnH >= 40 && m.insH >= 40, `touch targets ${m.btnH} / ${m.insH}`);
-            assert.equal(m.insReachable, true, 'INSPECT is not under the bottom bar once scrolled to');
+            assert.equal(m.insReachable, true, 'it is not under the bottom bar once scrolled to');
             await page.locator('#v-btn').click();
             // The button still takes you there
             await page.waitForFunction(() => document.getElementById('vote-view').classList.contains('hidden'), null, { timeout: 5000 });
@@ -1292,5 +1292,158 @@ describe('new or used', () => {
         await page.evaluate(() => { window.closeModal('checkout-modal'); window.swipeCard(1); });
         await page.waitForTimeout(700);
         assert.equal(await page.locator('#main-card .pc-cond').count(), 0);
+    }));
+});
+
+// Owner, 2026-12-14: whoever does not know which PC to get is asked, at the end of the swipe and once by the robot
+describe('"find me a PC" comes to the visitor', () => {
+    const go = async (page, n) => { for (let i = 0; i < n; i++) { await page.evaluate(() => window.swipeCard(1)); await page.waitForFunction(() => document.getElementById('main-card').style.opacity === '' && !document.querySelector('.card-ghost')); } };
+    const onFinder = (page) => page.locator('#main-card .tc-finder').count();
+    const asks = (page) => page.evaluate(() => document.getElementById('chat-widget').classList.contains('open') && !!document.querySelector('#chat-menu-sub.active-screen [data-find-max], #chat-menu-sub.active-screen [data-find-see]'));
+
+    for (const [width, height, mobile] of [[390, 844, true], [360, 740, true], [1366, 768, false]]) {
+        it(`after the last PC: a card as tall as the rest, not counted as a PC, then the first again — ${width}`, () => withPage({ width, height, mobile, locale: 'el-GR' }, async (page) => {
+            const h = () => page.evaluate(() => document.getElementById('main-card').offsetHeight);
+            const first = await h();
+            await go(page, 3);
+            assert.equal(await onFinder(page), 1);
+            assert.ok(Math.abs(await h() - first) <= 1, 'one height');
+            assert.equal(await page.locator('#stage-count').textContent(), '3');
+            const m = await page.evaluate(() => { const c = document.getElementById('main-card').getBoundingClientRect(); return [...document.querySelectorAll('.tc-finder > *')].filter(e => { const r = e.getBoundingClientRect(); return r.top < c.top - 1 || r.bottom > c.bottom + 1 || e.scrollWidth > e.clientWidth + 1; }).map(e => e.className); });
+            assert.deepEqual(m, [], 'everything is inside it');
+            await page.locator('.tc-finder .btn-card-inspect').click();
+            assert.equal(await asks(page), true, 'straight to the budget question');
+            await page.evaluate(() => window.toggleChat());
+            await go(page, 1);
+            assert.equal(await onFinder(page), 0);
+            assert.match(await page.locator('#main-card .tc-name').textContent(), /TEST RIG 1/);
+            assert.deepEqual(page.problems, []);
+        }));
+    }
+    it('not with a budget filter on: that visitor has already said', () => withPage({ width: 1366, height: 768 }, async (page) => {
+        await page.evaluate(() => window.setPriceFilter(0, 99999));
+        await go(page, 3);
+        assert.equal(await onFinder(page), 0);
+    }));
+
+    // The clock is the page's own, run forward: nobody waits fifteen seconds
+    const fast = "(() => { const si = window.setInterval; window.setInterval = (f, ms, ...a) => si(f, ms === 1000 ? 20 : ms, ...a); })();";
+    const hint = (page) => page.locator('.mascot-hint').count();
+    it('the robot offers once, without taking the focus, and leads to the question; never again after that', () => withPage({ width: 390, height: 844, mobile: true, finderHint: true, initScript: fast }, async (page) => {
+        await page.locator('.mascot-hint').waitFor({ timeout: 8000 });
+        assert.equal(await page.evaluate(() => document.activeElement.closest('.mascot-hint')), null);
+        const r = await page.evaluate(() => { const b = document.querySelector('.mascot-hint').getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && b.top >= 0; });
+        assert.equal(r, true, 'inside the screen');
+        await page.locator('.mascot-hint .mascot-bubble-go').click();
+        assert.equal(await asks(page), true);
+        assert.equal(await page.evaluate(() => localStorage.getItem('codex_finder_hint')), '1');
+        assert.equal(await hint(page), 0);
+    }));
+    it('it waits behind an open window', () => withPage({ width: 1366, height: 768, finderHint: true, initScript: fast.replace('20', '120') }, async (page) => {
+        await page.evaluate(() => window.openModal('login-modal'));
+        await page.waitForTimeout(2600);
+        assert.equal(await hint(page), 0, 'it waits behind a window');
+        await page.evaluate(() => { window.closeModal('login-modal'); });
+        await page.locator('.mascot-hint').waitFor({ timeout: 8000 });
+    }));
+    it('a visitor who opened a PC is left alone', () => withPage({ width: 1366, height: 768, finderHint: true }, async (page) => {
+        await page.locator('.btn-card-inspect').first().click();
+        await page.waitForFunction(() => localStorage.getItem('codex_finder_hint') === '1', null, { timeout: 5000 });
+        assert.equal(await hint(page), 0);
+    }));
+    it('someone seen before is not asked again', () => withPage({ width: 1366, height: 768, initScript: fast }, async (page) => {
+        await page.waitForTimeout(1500);
+        assert.equal(await hint(page), 0);
+    }));
+});
+
+// Owner, 2026-12-14: the card's first tab was a near-empty description. Games for a gaming PC, the strong points
+// for a work one, whichever of the two exists, and the description only when there is neither
+describe('the card says what the PC does for you', () => {
+    const fps = [{ game: 'LoL', score: 230 }, { game: 'Warzone', score: 110 }, { game: 'Fortnite', score: 150 }, { game: 'Valorant', score: 265 }];
+    const highlights = { el: ['Αθόρυβο και δροσερό, ακόμα και μετά από πολλές ώρες δουλειάς με ανοιχτά παράθυρα', 'Αναβαθμίζεται εύκολα στο μέλλον, με χώρο για δεύτερο δίσκο και δυνατότερη κάρτα'], en: ['Quiet', 'Easy to upgrade', 'Small'] };
+    const none = { fps: [], highlights: { el: [], en: [] } };
+    const first = (patch, opts, body) => withPage({ width: 390, height: 844, mobile: true, locale: 'el-GR', pcPatch: { 0: { ...none, ...patch } }, ...opts }, body);
+    const tab = (page) => page.evaluate(() => { const p = document.querySelector('#main-card [data-tc-panel="lore"]'); return { label: document.querySelector('[data-tc-tab="lore"]').textContent.trim(), kind: p.className.match(/tc-(games|why|brief)/)[1], text: p.innerText.replace(/\s+/g, ' ').trim(), cut: p.scrollHeight > p.clientHeight + 1, h: document.getElementById('main-card').offsetHeight }; });
+
+    it('a drop: its three best games, marked as indicative', () => first({ fps, highlights }, {}, async (page) => {
+        const r = await tab(page);
+        assert.deepEqual([r.label, r.kind, r.cut], ['Τι παίζει', 'games', false]);
+        assert.equal(r.text, 'Valorant 265 fps LoL 230 fps Fortnite 150 fps Ενδεικτικά FPS σε 1080p');
+        await page.locator('#main-card [data-tc-tab="extras"]').click();
+        assert.equal(await page.locator('#main-card .tc-games').isVisible(), false, 'the tabs still switch');
+    }));
+    it('a coding PC: why to get it, long lines whole; without strong points, its games', async () => {
+        const inPack = async (page) => { await page.evaluate(() => { window.switchTab('starter'); window.selectPack('coding'); }); await page.locator('#main-card .tc-face').waitFor(); };
+        await first({ category: 'coding', fps, highlights }, {}, async (page) => { await inPack(page); const r = await tab(page); assert.deepEqual([r.label, r.kind, r.cut], ['Γιατί αυτό', 'why', false]); });
+        await first({ category: 'coding', fps }, {}, async (page) => { await inPack(page); assert.equal((await tab(page)).kind, 'games'); });
+    });
+    it('a drop without games shows the strong points, one with neither its description, all one height', async () => {
+        const h = [];
+        await first({ highlights }, {}, async (page) => { const r = await tab(page); assert.equal(r.kind, 'why'); h.push(r.h); });
+        await first({ fps }, {}, async (page) => { h.push((await tab(page)).h); });
+        await first({}, {}, async (page) => { const r = await tab(page); assert.deepEqual([r.label, r.kind], ['Περιγραφή', 'brief']); h.push(r.h); });
+        assert.equal(new Set(h).size, 1, h.join(' '));
+    });
+    it('three short points fit, on a laptop too', () => first({ highlights }, { width: 1366, height: 768, mobile: false, locale: 'en-US' }, async (page) => {
+        const r = await tab(page);
+        assert.deepEqual([r.text, r.cut], ['Quiet Easy to upgrade Small', false]);
+    }));
+});
+
+// Owner, 2026-12-14: a finished vote said "0 / 3" over a PC that is on sale. Now the card is about that PC
+describe('the vote card once the vote is over', () => {
+    const ended = (over) => ({ _id: 'ev1', title: 'PROJECT CASTLE', image: 'assets/images/ProjectX.jpeg', price: '480', priceCents: 48000, targetVotes: 3, currentVotes: 0,
+        startDate: new Date(Date.now() - 9 * 86400000).toISOString(), endsAt: new Date(Date.now() - 86400000).toISOString(), lore: '', phase: 'closed', status: 'closed', pcId: 'pc1', ...over });
+    const open = async (page, ev) => {
+        await page.route(u => u.href === `${API}/vote-event`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ev) }));
+        await page.addInitScript(() => { try { localStorage.setItem('codex_vote_unlock_seen', 'ev1'); } catch (e) {} });
+        await page.reload();
+        await page.waitForSelector('#startup-overlay.hidden', { state: 'attached', timeout: 15000 });
+        await page.evaluate(() => window.switchTab('vote'));
+        await page.waitForTimeout(700);
+    };
+    const card = (page) => page.evaluate(() => { const b = document.getElementById('vote-container'), v = s => { const e = b.querySelector(s); return !!e && e.offsetParent !== null; };
+        return { result: b.dataset.result, stamp: document.getElementById('v-stamp').innerText, price: document.getElementById('v-price-display').innerText.replace(/\s+/g, ' ').trim(), msg: document.getElementById('v-message').textContent,
+            btn: document.getElementById('v-btn-label').textContent, bar: v('.vote-progress'), next: v('#v-next'), all: b.innerText }; });
+
+    for (const [width, height] of [[390, 844], [360, 740]]) {
+        it(`ran out of time: the PC's real price and stock, no bar, no votes told — ${width}`, () => withPage({ width, height, mobile: true, locale: 'el-GR', pcPatch: { 0: { stock: 1, condition: 'used' } } }, async (page) => {
+            await open(page, ended());
+            const r = await card(page);
+            assert.deepEqual([r.result, r.stamp, r.bar, r.next, r.btn], ['sale', 'ΣΤΑ LIVE DROPS', false, true, 'Δες & αγόρασε']);
+            assert.match(r.price, /1\.100,00\s€ Μεταχειρισμένο Τελευταίο τεμάχιο/);
+            assert.doesNotMatch(r.all, /\/ 3|ψήφ/i);
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+            await page.locator('#v-btn').click();
+            await page.locator('#yg-add-cart').waitFor({ state: 'visible' });           // straight to its window
+            assert.match(await page.locator('#main-card .tc-name').textContent(), /TEST RIG 1/);
+        }));
+    }
+    it('the community made it: says so, with the votes', () => withPage({ width: 390, height: 844, mobile: true, locale: 'el-GR' }, async (page) => {
+        await open(page, ended({ phase: 'unlocked', status: 'unlocked', currentVotes: 12 }));
+        assert.match((await card(page)).msg, /κοινότητα με 12 ψήφους/);
+    }));
+    it('sold says so, taken down says only that; both offer the next vote', async () => {
+        for (const [patch, pcId, result, stamp] of [[{ 0: { stock: 0 } }, 'pc1', 'sold', 'SOLD'], [null, 'nowhere', 'gone', 'NOT AVAILABLE']]) await withPage({ width: 1366, height: 768, pcPatch: patch }, async (page) => {
+            await open(page, ended({ pcId }));
+            await page.waitForFunction((r) => document.getElementById('vote-container').dataset.result === r, result, { timeout: 5000 });
+            const r = await card(page);
+            assert.deepEqual([r.stamp, r.price, r.next, r.btn], [stamp, '', false, 'Tell me about the next one']);
+            await page.locator('#v-btn').click();
+            await page.locator('#newsletter-modal.active').waitFor();
+        });
+    });
+    it('a PC without a price yet is coming soon, not for sale', () => withPage({ width: 1366, height: 768, pcPatch: { 0: { status: 'coming' } } }, async (page) => {
+        await open(page, ended({ price: '', priceCents: 0 }));
+        const r = await card(page);
+        assert.deepEqual([r.result, r.stamp], ['soon', 'COMING SOON']);
+        assert.doesNotMatch(r.btn, /buy/i);
+    }));
+    it('an open vote keeps its bar and count', () => withPage({ width: 1366, height: 768 }, async (page) => {
+        await open(page, ended({ phase: 'open', status: 'open', currentVotes: 1, pcId: null, endsAt: new Date(Date.now() + 86400000).toISOString() }));
+        const r = await card(page);
+        assert.deepEqual([r.result, r.bar, r.next], [undefined, true, false]);
+        assert.match(r.all, /1 \/ 3/);
     }));
 });

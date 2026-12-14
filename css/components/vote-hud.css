@@ -228,3 +228,24 @@
     .vote-container .vote-btn[data-action="golive"]::after { animation: none; }
     .vote-tube .vt-monitor polyline { animation: none; stroke-dashoffset: 0; }
 }
+
+/* --- a finished vote (data-result: sale / soon / sold / gone, renderResult in vote.js): about its PC, not its votes --- */
+.vote-stamp, .vote-next { display: none; }
+.vote-container[data-result] .vote-progress, .vote-container[data-result] .vote-inspect { display: none; }   /* the photo opens INSPECT */
+.vote-container[data-result] .vote-stamp {
+    position: absolute; z-index: 4; left: 0; right: 0; bottom: 0; display: block; padding: 9px 12px; text-align: center; pointer-events: none;
+    background: linear-gradient(90deg, rgb(var(--v-deep) / 0.94), rgb(var(--v-main) / 0.94), rgb(var(--v-deep) / 0.94)); border-top: 1px solid rgb(var(--v-pale) / 0.7);
+    color: #fff; font-family: var(--font-ui); font-size: 1rem; font-weight: 800; letter-spacing: 1px; line-height: 1.2; text-transform: uppercase;
+}
+.vote-container:is([data-result="sold"], [data-result="gone"]) .vote-stamp { background: rgba(24, 20, 34, 0.94); border-color: rgba(255, 255, 255, 0.3); }
+.vote-container:is([data-result="sold"], [data-result="gone"]) .mystery-img { filter: grayscale(0.85) brightness(0.7); }
+.vote-container[data-result] .vote-price { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; color: #fff; font-size: 1.35rem; }
+.vote-container[data-result] .vote-price:empty { display: none; }
+.vote-container[data-result] .vote-price .tc-lamp { position: static; max-width: none; font-size: 0.78rem; box-shadow: none; }
+.vote-container[data-result] .vote-message { font-size: 1rem; }
+.vote-container[data-phase="unlocked"][data-result] .vote-message { color: #fff; font-weight: 700; }
+.vote-container[data-result]:not([data-result="sold"], [data-result="gone"]) .vote-next {
+    display: block; align-self: center; margin: 0 auto; min-height: 44px; padding: 0 14px; border: 0; background: none; cursor: pointer;
+    color: #d9c8ff; font-family: var(--font-body); font-size: 0.92rem; text-decoration: underline; text-underline-offset: 4px;
+}
+.vote-next:hover { color: #fff; }

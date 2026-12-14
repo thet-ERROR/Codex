@@ -254,7 +254,7 @@ export async function launch() {
 
 // page: '' for the storefront, 'admin.html' for the panel (logged in, dashboard showing; with
 // twoFactor the sign-in takes the code step too, unless login: false leaves it at the login screen)
-export async function newPage(browser, site, { width = 390, height = 844, locale = 'en-US', storage = {}, mobile = width < 700, tourDone = true, page: which = '', twoFactor = false, login = true, member = false, query = '', status = {}, reviews = null, initScript = '', pcPatch = null } = {}) {
+export async function newPage(browser, site, { width = 390, height = 844, locale = 'en-US', storage = {}, mobile = width < 700, tourDone = true, finderHint = false, page: which = '', twoFactor = false, login = true, member = false, query = '', status = {}, reviews = null, initScript = '', pcPatch = null } = {}) {
     const context = await browser.newContext({
         viewport: { width, height }, locale, deviceScaleFactor: 2, isMobile: mobile, hasTouch: mobile,
         // Fixed, so the mascot / tour / "night mode" never depend on the time the suite is run at
@@ -262,13 +262,14 @@ export async function newPage(browser, site, { width = 390, height = 844, locale
     });
     // Saved settings go in before any of the site's code runs. The tour is marked done: it would
     // open over the page and block every click (it has its own test).
-    await context.addInitScript(({ storage, tourDone, member }) => {
+    await context.addInitScript(({ storage, tourDone, member, finderHint }) => {
         try {
+            if (!finderHint) localStorage.setItem('codex_finder_hint', '1');
             if (tourDone) localStorage.setItem('codex_tutorial_done', 'true');
             if (member) { localStorage.setItem('codex_token', 'member-token'); localStorage.setItem('codex_username', 'Tester'); }
             for (const [k, v] of Object.entries(storage)) localStorage.setItem(k, v);
         } catch (e) {}
-    }, { storage, tourDone, member });
+    }, { storage, tourDone, member, finderHint });
     // A script that must run before the page's own (a layout-shift observer, say)
     if (initScript) await context.addInitScript(initScript);
     const log = [];
