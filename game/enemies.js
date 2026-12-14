@@ -121,7 +121,7 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
         nextAtM: SPAWNS.firstM,
         bossAtM: level().bossEveryM,
         parries: 0,
-        killed: 0, score: 0, xp: 0, strikes: 0, stomps: 0,
+        killed: 0, score: 0, xp: 0, strikes: 0, stomps: 0, feetWas: null,
         natural: true,                 // the tests can turn the spawner off
         noLasers: false                // a slide obstacle on the road (obstacles.js): no laser comes meanwhile
     };
@@ -187,6 +187,9 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
         link.heroX = hero && hero.box ? hero.box.x + hero.box.w / 2 : null;
         link.heroBox = hero ? hero.box : null; link.hero = hero;
         spikes.update(dt, scroll, hero);
+        // where his feet were a frame ago: a fast fall on a slow phone goes far into a bot in one frame
+        const feet = hero && hero.box ? hero.box.y + hero.box.h : null, feetWas = e.feetWas === null ? feet : e.feetWas;
+        e.feetWas = feet;
         // the boss: every so many metres; while it stands nothing else comes
         const boss = pool.some(s => s.on && s.def.boss && s.dying <= 0);
         // (the boss and the Spy Drone shoot lasers: neither comes while a slide obstacle is on the road)
@@ -213,6 +216,7 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
             }
             s.flash = Math.max(0, s.flash - dt);
             if (s.bowling) { bowl(s, dt, scroll, rams); continue; }
+            const topWas = e.box(s).y;
             if (s.descend) {
                 // dropping in: it holds its place on the screen and comes down to its height; no attack yet
                 s.h = Math.max(s.def.fly, s.h - s.def.descend * dt);
@@ -247,13 +251,14 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
                 sound('enemy_hit');
                 hurt(s, link);                         // e.g. a charge stopped short
             }
-            // touching the hero: one hit per enemy (it goes on through him). Falling onto an Orange Bot curled
-            // up or as a ball, his feet at its top: it is crushed and he bounces
+            // touching the hero: one hit per enemy (it goes on through him). Coming down on an Orange Bot
+            // (walking, curled up or a ball), his feet at its top now or a frame ago: it is crushed and he bounces
             if (hero && !s.hitHero) {
                 const h = hero.box;
                 if (h.x < box.x + box.w && h.x + h.w > box.x && h.y < box.y + box.h && h.y + h.h > box.y) {
-                    const curled = s.def.attack === 'roll' && s.state !== PATROL;
-                    if (curled && hero.falling && h.y + h.h <= box.y + ATTACKS.roll.stomp.band) {
+                    const band = ATTACKS.roll.stomp.band;
+                    const fromAbove = (hero.falling && feet <= box.y + band) || (feet > feetWas && feetWas <= topWas + band);
+                    if (s.def.attack === 'roll' && fromAbove) {
                         kill(s, box, powerups);
                         if (hero.bounce) hero.bounce(ATTACKS.roll.stomp.bounce);
                         e.stomps++;
@@ -335,7 +340,7 @@ export function createEnemies(sheet, frames, { rng = Math.random, reducedMotion 
     // tall it was drawn this frame)
     e.boss = () => { for (const s of pool) if (s.on && s.def.boss && s.dying <= 0) return s; return null; };
     e.spikes = () => spikePool.filter(p => p.on).map(p => ({ x: p.x, t: p.t, up: spikes.up(p), box: spikes.box(p) }));
-    e.clear = () => { for (const s of pool) s.on = false; for (const p of spikePool) p.on = false; director.clear(); e.nextAtM = SPAWNS.firstM; e.bossAtM = level().bossEveryM; e.killed = e.score = e.xp = e.parries = 0; };
+    e.clear = () => { for (const s of pool) s.on = false; for (const p of spikePool) p.on = false; director.clear(); e.nextAtM = SPAWNS.firstM; e.bossAtM = level().bossEveryM; e.killed = e.score = e.xp = e.parries = 0; e.feetWas = null; };
 
     e.draw = (ctx) => {
         drawSpikes(ctx);

@@ -3072,7 +3072,7 @@ describe('RAM RUSH: the Orange Bot, more to do with it (asked 2026-11-27)', () =
         assert.deepEqual([r.killed, r.strikes, r.hurt], [2, 1, 0], 'both beaten, the hero untouched');
     }));
 
-    it('falling onto it while curled up crushes it, and he bounces up with his double jump back; landing on a walking one still hurts', () => withPage(DESK, async (page) => {
+    it('falling onto it crushes it, walking or curled up, and he bounces up with his double jump back; from the side or from below it hurts', () => withPage(DESK, async (page) => {
         await openMenu(page);
         const out = await page.evaluate(async () => {
             const { createEnemies } = await import('/game/enemies.js');
@@ -3089,13 +3089,44 @@ describe('RAM RUSH: the Orange Bot, more to do with it (asked 2026-11-27)', () =
                 e.update(1 / 60, 0, 0, hero, null, null);
                 return { state: e.list()[0].state, dying: e.list()[0].dying > 0, hurt, bounce, stomps: e.stomps };
             };
-            return { curled: run(true, true), rising: run(true, false), walking: run(false, true) };
+            return { curled: run(true, true), rising: run(true, false), walking: run(false, true), side: run(false, false) };
         });
         assert.equal(out.curled.state, 'telegraph', 'it was curled up');
         assert.deepEqual([out.curled.dying, out.curled.hurt, out.curled.stomps], [true, 0, 1], 'crushed, no harm to him');
         assert.ok(out.curled.bounce > 500, 'he bounces');
         assert.deepEqual([out.rising.dying, out.rising.hurt], [false, 1], 'going up into it: it hurts');
-        assert.deepEqual([out.walking.dying, out.walking.hurt], [false, 1], 'a walking one: it hurts');
+        assert.deepEqual([out.walking.dying, out.walking.hurt, out.walking.stomps], [true, 0, 1], 'a walking one is crushed too');
+        assert.deepEqual([out.side.dying, out.side.hurt], [false, 1], 'walking into one: it hurts');
+    }));
+
+    // Found by the owner, 2026-12-14: on a slow phone a fast fall goes past the 30 px band in one frame and
+    // counted as a blow. The real hero falls on it here, from many places, at 60, 30 and 20 frames a second
+    it('a fall from above never costs a heart, however slow the phone and however fast the fall', () => withPage(DESK, async (page) => {
+        await openMenu(page);
+        const out = await page.evaluate(async () => {
+            const { createEnemies } = await import('/game/enemies.js');
+            const { createHero } = await import('/game/hero.js');
+            const frames = await (await fetch('/game/assets/enemies.json')).json();
+            const r = { stomp: 0, hurt: 0 };
+            for (const curled of [false, true]) for (const fast of [false, true]) for (const fps of [60, 30, 20]) for (let off = -40; off <= 40; off += 20) for (let up = 200; up < 240; up += 5) {
+                const e = createEnemies(null, frames, { rng: () => 0 });
+                e.natural = false;
+                e.spawn('orangeBot', curled ? 760 : 260, curled);
+                if (curled) { const far = { box: { x: 204, y: 0, w: 52, h: 118 }, hit: () => false }; for (let k = 0; k < 6; k++) e.update(1 / 60, 0, 0, far, null, null); }
+                const b = e.list()[0].box, h = createHero(null, {}, {});
+                const x = b.x + b.w / 2 + off;
+                h.x = h.targetX = x; h.y -= up; h.onGround = false; h.jumps = 2;
+                let got = null;
+                for (let k = 0; k < 90 && !got && !h.onGround; k++) {
+                    h.update(1 / fps, { down: fast && k === 0 }); h.x = h.targetX = x;
+                    e.update(1 / fps, 0, 0, { box: h.box(), falling: !h.onGround && h.vy > 0, hit: () => { got = 'hurt'; return true; }, bounce: () => { got = 'stomp'; } }, null, null);
+                }
+                if (got) r[got]++;
+            }
+            return r;
+        });
+        assert.equal(out.hurt, 0, 'no fall hurts');
+        assert.ok(out.stomp > 300, `it was crushed ${out.stomp} times`);
     }));
 
 });

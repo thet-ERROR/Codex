@@ -1146,3 +1146,81 @@ describe('the starter pack pictures', () => {
         }));
     }
 });
+
+// Owner, 2026-12-14: on a phone the achievements were 23 grey rows that read as if already done. Now small
+// tiles under a box that stays in view: the next goal, then whichever tile you tap
+describe('the profile achievements on a phone', () => {
+    const open = async (page) => {
+        await page.evaluate(() => window.openAgentDashboard());
+        await page.locator('#dtab-achievements').click();
+        await page.waitForTimeout(400);
+    };
+    const box = (page) => page.evaluate(() => { const d = document.querySelector('.ach-detail'); return { label: d.querySelector('small').textContent, title: d.querySelector('strong').textContent, text: d.querySelector('p').textContent }; });
+
+    for (const [width, height] of [[390, 844], [360, 640], [320, 568]]) {
+        it(`two columns, whole names, the box in view while it scrolls — ${width}`, () => withPage({ width, height, mobile: true, member: true, locale: 'el-GR' }, async (page) => {
+            await open(page);
+            const m = await page.evaluate(() => {
+                const cards = [...document.querySelectorAll('#dossier-achievements .ach-card')], b = document.querySelector('#agent-dashboard-modal .dossier-box');
+                const out = { n: cards.length, cols: new Set(cards.map(c => Math.round(c.getBoundingClientRect().left))).size, sideways: b.scrollWidth > b.clientWidth + 1,
+                    cut: cards.filter(c => { const h = c.querySelector('h3'); return h.scrollWidth > h.clientWidth + 1; }).length, low: Math.min(...cards.map(c => c.getBoundingClientRect().height)) };
+                b.scrollTop = 420;
+                const d = document.querySelector('.ach-detail').getBoundingClientRect(), t = document.querySelector('.dossier-tabs').getBoundingClientRect();
+                return { ...out, under: d.top - t.bottom, wide: Math.abs(d.width - document.querySelector('.ach-tiles').getBoundingClientRect().width) };
+            });
+            assert.deepEqual([m.n, m.cols, m.sideways, m.cut], [23, 2, false, 0]);
+            assert.ok(m.low >= 44, 'a tile is a full-size target');
+            assert.ok(m.under > -12 && m.under < 12, `the box sits right under the tabs (${m.under})`);
+            assert.ok(m.wide < 2, 'as wide as the tiles');
+        }));
+    }
+
+    it('it opens on the next goal and says what to do; a tap or Enter shows another, a secret stays secret', () => withPage({ width: 390, height: 844, mobile: true, member: true, locale: 'el-GR' }, async (page) => {
+        await open(page);
+        const first = await box(page);
+        assert.equal(first.label, 'Επόμενος στόχος');
+        assert.match(first.text, /^Επιβεβαίωσε /, 'what to do, not what was done');
+        await page.locator('#dossier-achievements [data-ach="recruited"]').click();
+        assert.deepEqual(await box(page), { label: 'ΞΕΚΛΕΙΔΩΤΟ', title: 'ΣΤΡΑΤΟΛΟΓΗΘΗΚΕΣ', text: 'Δημιούργησες λογαριασμό στο CODEX.' });
+        await page.locator('#dossier-achievements [data-ach="veteran"]').focus();
+        await page.keyboard.press('Enter');
+        assert.equal((await box(page)).title, 'ΒΕΤΕΡΑΝΟΣ');
+        assert.equal(await page.locator('#dossier-achievements [aria-pressed="true"]').count(), 1);
+        await page.locator('#dossier-achievements [data-ach="nice_try"]').click();
+        const secret = await box(page);
+        assert.deepEqual([secret.label, secret.title], ['Μυστικό', '???']);
+    }));
+
+    it('every locked badge that is not a secret says how to get it, in both languages', () => withPage({ width: 390, height: 844, mobile: true }, async (page) => {
+        const missing = await page.evaluate(() => window.CONFIG.ACHIEVEMENTS_LIST.filter(a => !a.secret && !(a.how && a.how.en && a.how.el && a.how.el !== a.desc.el)).map(a => a.id));
+        assert.deepEqual(missing, []);
+    }));
+
+    it('on a wide screen they stay rows with their text, and no box', () => withPage({ width: 1366, height: 768, member: true }, async (page) => {
+        await open(page);
+        const d = await page.evaluate(() => ({ box: getComputedStyle(document.querySelector('.ach-detail')).display, p: document.querySelector('#dossier-achievements .ach-info p').offsetHeight > 0, role: document.querySelector('#dossier-achievements .ach-card').getAttribute('role') }));
+        assert.deepEqual(d, { box: 'none', p: true, role: null });
+    }));
+
+    // Owner, 2026-12-14: on an iPhone the window could be pulled sideways. Edge never did it, so the lock itself
+    // is checked too, not only that a finger cannot move it
+    it('the window moves up and down only', () => withPage({ width: 390, height: 844, mobile: true, member: true }, async (page) => {
+        await open(page);
+        const cdp = await page.context().newCDPSession(page);
+        const drag = async (dx, dy) => {
+            const x = 195 - dx / 2, y = 600;
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+            for (let i = 1; i <= 12; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx * i / 12, y: y + dy * i / 12 }] }); await page.waitForTimeout(16); }
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            await page.waitForTimeout(300);
+            return page.evaluate(() => { const b = document.querySelector('#agent-dashboard-modal .dossier-box'); return { x: [b.scrollLeft, scrollX, visualViewport.offsetLeft, b.getBoundingClientRect().left], top: b.scrollTop, page: scrollY }; });
+        };
+        const side = await drag(-220, 0), back = await drag(220, 0);
+        assert.deepEqual([side.x, back.x], [[0, 0, 0, 10], [0, 0, 0, 10]]);
+        const down = await drag(0, -250);                  // starts on a tile, which is a button
+        assert.ok(down.top > 100, 'a finger still scrolls it down');
+        assert.equal(down.page, 0, 'the page behind stays');
+        const lock = await page.evaluate(() => { const m = document.getElementById('agent-dashboard-modal'), s = getComputedStyle(m.querySelector('.dossier-box')); return [getComputedStyle(m).touchAction, s.touchAction, s.overflowX]; });
+        assert.deepEqual(lock, ['none', 'pan-y', 'hidden']);
+    }));
+});
