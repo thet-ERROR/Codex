@@ -90,6 +90,35 @@
 /* With no pill beside it (the stock is the lamp on the photo now) the price has the whole row */
 .tc-row > .tc-price:only-child { flex: 1; justify-content: center; padding-left: 14px; }
 
+/* The one thing to press: it has the whole row (compare is the VS on the photo) */
+.tc-actions .btn-card-inspect:not(.vote-inspect) { font-size: max(15px, 4.2cqw) !important; }
+
+/* Compare: a round VS on the photo, under the wishlist target and the same size; lit while this PC is in the
+   duel (the strip above the buttons shows who is in it) */
+.card-vs {
+    position: absolute; top: 52px; right: 9px; z-index: 5; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 50%; cursor: pointer;
+    border: 1px solid rgba(255, 255, 255, 0.35); background: rgba(8, 6, 16, 0.82); color: #e9e4f7; box-shadow: var(--raised);
+    font-family: var(--font-ui); font-size: 0.82rem; font-weight: 800; letter-spacing: 0.5px; line-height: 1; transition: border-color 0.2s, color 0.2s, background-color 0.2s;
+}
+.card-vs::before { content: ''; position: absolute; inset: -5px; border-radius: 50%; }   /* a finger's worth of room */
+.card-vs:active { transform: translateY(2px); }
+.card-vs.selected { border-color: var(--hc); background: var(--hc); color: #0a0a0c; box-shadow: 0 0 12px color-mix(in srgb, var(--hc-glow) calc(100% * var(--glow)), transparent); }
+@media (hover: hover) { .card-vs:not(.selected):hover { border-color: var(--hc); color: var(--hc); } }
+
+/* --- the three parts a buyer looks for first --- */
+.tc-specs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.tc-spec {
+    display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 5px 4px 6px; border-radius: 11px; text-align: center;
+    border: 1px solid var(--hc-line); background: var(--hc-panel);
+}
+.tc-spec dt { display: flex; align-items: center; gap: 4px; color: var(--hc); font-family: var(--font-ui); font-size: max(10.5px, 2.8cqw); font-weight: 800; letter-spacing: 0.6px; line-height: 1.2; }
+.tc-spec dt i { font-size: 1.25em; }
+/* Two lines for every card ("Ryzen 5 5600", "GTX 1660 Super"), so none is taller than the next */
+.tc-spec dd {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; align-content: center;
+    width: 100%; height: 2.4em; margin: 0; color: #fff; font-family: var(--font-ui); font-size: max(12px, 3.3cqw); font-weight: 700; line-height: 1.2; overflow-wrap: anywhere;
+}
+
 /* --- the stock label: a light and its words at the photo's top left, always in view ---
    It is not a control: taps go through to the photo (which opens INSPECT). */
 .tc-lamp {
@@ -189,14 +218,7 @@ body.pointer-input .tc-tab:focus-visible { outline: none; }
 }
 .tc-actions .btn-card-inspect::before { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M223.7 66.15 135.7 17.5a15.9 15.9 0 0 0-15.4 0L32.3 66.15A16 16 0 0 0 24 80.1v95.8a16 16 0 0 0 8.3 14l88 48.65a15.9 15.9 0 0 0 15.4 0l88-48.65a16 16 0 0 0 8.3-14V80.1a16 16 0 0 0-8.3-13.95ZM128 32l80.3 44.4L128 120.8 47.7 76.4Zm-8 191.1-80-44.2V92.7l80 44.1Zm16 0v-86.4l80-44.1v86.2Z' fill='black'/%3E%3C/svg%3E"); }
 .tc-actions .btn-card-inspect::after { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='m181.66 133.66-80 80a8 8 0 0 1-11.32-11.32L164.69 128 90.34 53.66a8 8 0 0 1 11.32-11.32l80 80a8 8 0 0 1 0 11.32Z' fill='black'/%3E%3C/svg%3E"); }
-.tc-actions .btn-card-compare {
-    flex: 1 1 0; display: flex; align-items: center; justify-content: center; min-height: 50px; padding: 6px 6px !important;
-    border-radius: 14px !important; border: 1px solid var(--hc-line) !important; background: var(--hc-panel) !important; color: #fff !important; box-shadow: inset 0 0 14px color-mix(in srgb, var(--hc-soft) calc(100% * var(--glow)), transparent) !important;
-    font-size: max(12px, 3cqw) !important; letter-spacing: 0.4px; text-align: center; line-height: 1.15;
-}
-@media (hover: hover) { .tc-actions .btn-card-compare:hover { background: var(--hc-soft) !important; } }
-.tc-actions .btn-card-compare.selected { background: var(--hc) !important; color: #000 !important; box-shadow: 0 0 16px color-mix(in srgb, var(--hc-glow) calc(100% * var(--glow)), transparent) !important; }
-.tc-actions .btn-card-inspect:active, .tc-actions .btn-card-compare:active { transform: scale(0.97); }
+.tc-actions .btn-card-inspect:active { transform: scale(0.97); }
 
 /* The VS strip (compare.css) keeps its look; it just needs to match the new corners */
 .compare-float { border-radius: 12px; }
@@ -248,14 +270,13 @@ body.pointer-input .tc-tab:focus-visible { outline: none; }
     .tc-chev { filter: none; }
     .tc-name, .tc-price { text-shadow: 0 0 10px color-mix(in srgb, var(--hc-glow) calc(100% * var(--glow)), transparent); }
     .tc-actions .btn-card-inspect { box-shadow: none !important; }
-    .tc-actions .btn-card-compare { box-shadow: none !important; }
 }
 
 /* The px floors above are for phones; on a wider card the plain cqw sizes are already readable and
    the floors only pushed the long Greek labels (ΕΠΙΠΛΕΟΝ ΕΠΙΛΟΓΕΣ, ΕΠΙΘΕΩΡΗΣΗ ΣΥΣΤΗΜΑΤΟΣ) onto two lines */
 @media (min-width: 769px) {
     .tc-tab { font-size: 3.1cqw; }
-    .tc-actions .btn-card-inspect, .tc-actions .btn-card-compare { font-size: 3cqw !important; }
+    .tc-actions .btn-card-inspect { font-size: 3cqw !important; }
 }
 
 /* The card the help assistant just brought (catalog.js showPcById): a ring of light that swells and fades once */

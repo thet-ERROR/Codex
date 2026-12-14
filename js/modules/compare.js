@@ -12,8 +12,7 @@ export function toggleCompare(id, btnElement) {
         state.compareList = state.compareList.filter(p => (p._id || p.id) !== id); 
         if (btnElement) {
             btnElement.classList.remove('selected');
-            // Same keys renderCard() uses — this used to hardcode English and undo the Greek label
-            btnElement.innerHTML = compareBtnHTML(false);
+            btnElement.setAttribute('aria-pressed', 'false');
         }
     } else { 
         if (state.compareList.length < 2) {
@@ -21,7 +20,7 @@ export function toggleCompare(id, btnElement) {
             state.compareList.push(pc); 
             if (btnElement) {
                 btnElement.classList.add('selected');
-                btnElement.innerHTML = compareBtnHTML(true);
+                btnElement.setAttribute('aria-pressed', 'true');
             }
         } else { 
             const msg = window.t ? window.t('alertMaxCompare') : "MAX 2 ITEMS ALLOWED IN VS MODE";
@@ -32,14 +31,6 @@ export function toggleCompare(id, btnElement) {
     updateCompareFloat();
 }
 
-// The COMPARE button on the card: "⚔ Compare", or once this PC is in the duel "⚔ In VS ✓" —
-// which, with a mouse over it, says what a press will do: remove it
-export function compareBtnHTML(inVs) {
-    const t = window.t || (k => k);
-    return inVs
-        ? `<span class="cmp-on"><i class="ph-bold ph-sword"></i>${esc(t('inVs'))}<i class="ph-bold ph-check"></i></span><span class="cmp-off"><i class="ph-bold ph-x"></i>${esc(t('vsRemove'))}</span>`
-        : `<i class="ph-bold ph-sword"></i>${esc(t('compareBtn'))}`;
-}
 
 // The VS strip in the card: hidden with nothing picked. One picked: its photo, the crossed swords
 // and an empty "+" slot — "pick a second". Two: both photos facing off and "Compare them ›".
@@ -339,7 +330,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // Εξαγωγή στο global scope για το index.html
 window.toggleCompare = toggleCompare;
-window.compareBtnHTML = compareBtnHTML;
 window.updateCompareFloat = updateCompareFloat;
 window.openCompareModal = openCompareModal;
 window.clearCompare = clearCompare;

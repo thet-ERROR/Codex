@@ -92,6 +92,5 @@
     background: rgb(var(--a-rgb)) !important; color: #15171b !important; text-shadow: none;
     border-color: rgb(var(--a-rgb)) !important; box-shadow: none !important;
 }
-:root[data-theme="graphite"] .tc-actions .btn-card-compare { background: #23262c !important; border-color: rgb(var(--v-main) / 0.55) !important; box-shadow: none !important; }
 :root[data-theme="graphite"] #settings-modal .seg-btn.active { background: rgb(var(--v-pale)); color: #15171b; box-shadow: none; }
 :root[data-theme="graphite"] #settings-modal .set-spin { background: #23262c; border-color: rgb(var(--v-main) / 0.55); box-shadow: none; }

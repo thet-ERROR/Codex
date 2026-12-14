@@ -1,6 +1,6 @@
 // js/modules/catalog.js
 import { state } from '../state.js';
-import { esc, escUrl, formatPrice, priceCentsOf, stockState, stockLabel, lampInfo, membersOnlyActive, formatShortDateTime, PACK_ICONS, photoAt } from '../utils.js';
+import { esc, escUrl, formatPrice, priceCentsOf, stockState, stockLabel, lampInfo, membersOnlyActive, formatShortDateTime, PACK_ICONS, photoAt, shortSpec } from '../utils.js';
 import { getOptions } from './gallery.js';
 import { getLang } from '../i18n.js';
 
@@ -35,8 +35,14 @@ export function renderStageHeading() {
         const n = state.filtered.length;
         const show = (kind === 'live' || kind === 'pack') && n > 0;
         count.classList.toggle('hidden', !show);
-        if (show) count.textContent = n === 1 ? t('stageCountOne') : t('stageCountMany', { n });
+        if (show) {
+            count.textContent = n;
+            count.setAttribute('aria-label', n === 1 ? t('stageCountOne') : t('stageCountMany', { n }));
+        }
     }
+    // Who we are, where PCs are sold (not over the vote)
+    const promise = document.getElementById('stage-promise');
+    if (promise) promise.classList.toggle('hidden', !['live', 'pack', 'starter'].includes(kind));
     // Active budget filter: a chip you can dismiss, shown even when it matched nothing
     const chip = document.getElementById('stage-filter');
     if (chip) {
@@ -258,6 +264,8 @@ function buildCard() {
     const nPcs = state.filtered.length;
     const tr = (k, fb) => (window.t ? window.t(k) : fb);
     const extrasRows = cardExtrasRows(pc);
+    // The main button says what it leads to: buying, or (sold out, not here yet) only looking
+    const canBuy = !['out', 'soon'].includes(stockState(pc));
     // The "which PC" dots live on the photo (card-hud.css), so the swipe snapshot carries them too. The
     // arrows are outside the card (.nav-arrow in index.html), with a mouse only — on touch you swipe.
     document.querySelectorAll('.nav-arrow').forEach(b => b.classList.toggle('hidden', nPcs < 2));
@@ -273,12 +281,14 @@ function buildCard() {
                 ${lampHTML}
                 ${nPhotos > 1 ? `<span class="hero-photos" aria-hidden="true"><i class="ph-bold ph-images"></i> ${nPhotos}</span>` : ''}
                 <button type="button" class="card-wish${inWishlist ? ' on' : ''}${wishSpin}" aria-pressed="${inWishlist}" aria-label="Wishlist" onclick="event.stopPropagation(); cardWish('${pcId}')"><i class="ph-bold ph-crosshair"></i></button>
+                <button type="button" class="card-vs${inCompare ? ' selected' : ''}" aria-pressed="${!!inCompare}" aria-label="${esc(tr('compareBtn', 'COMPARE'))}" title="${esc(tr('compareBtn', 'COMPARE'))}" onclick="event.stopPropagation(); playClick(); toggleCompare('${pcId}', this)">VS</button>
                 ${dots}
                 ${(pc.communityDrop || membersOnlyActive(pc)) ? `<div class="tc-flags">${pc.communityDrop ? `<div class="community-badge"><i class="ph-fill ph-users-three"></i> ${esc(window.t ? window.t('communityDropBadge') : 'COMMUNITY DROP')}</div>` : ''}${membersOnlyActive(pc) ? `<div class="members-badge"><i class="ph-fill ph-lock-key"></i> ${esc(window.t ? window.t('membersOnlyBadge', { until: formatShortDateTime(pc.membersOnlyUntil) }) : 'MEMBERS FIRST')}</div>` : ''}</div>` : ''}
             </div>
             <div class="tc-type">
                 <div class="tc-row"><div class="tc-price">${formatPrice(priceCentsOf(pc))}</div>${stockHTML}</div>
             </div>
+            <dl class="tc-specs">${CARD_SPECS.map(([k, icon]) => `<div class="tc-spec"><dt><i class="ph-fill ${icon}" aria-hidden="true"></i>${k.toUpperCase()}</dt><dd>${esc(shortSpec(k, pc.specs && pc.specs[k]) || '—')}</dd></div>`).join('')}</dl>
             <div class="tc-tabs" role="tablist">
                 <button type="button" class="tc-tab active" role="tab" aria-selected="true" data-tc-tab="lore" onclick="cardTab('lore', this)"><i class="ph-fill ph-scroll"></i><span>${esc(tr('inspectTabLore', 'UNIT DATA'))}</span></button>
                 <button type="button" class="tc-tab" role="tab" aria-selected="false" data-tc-tab="extras" onclick="cardTab('extras', this)"><i class="ph-fill ph-gear-six"></i><span>${esc(tr('extrasLabel', 'EXTRAS'))}</span></button>
@@ -298,8 +308,7 @@ function buildCard() {
                  updateCompareFloat() — right below, and whenever a PC joins or leaves the duel. -->
             <div class="compare-float" id="compare-float"></div>
             <div class="tc-actions">
-                <button class="btn-card-inspect" onclick="openGallery()">${esc(window.t ? window.t('inspectSystemBtn') : 'INSPECT SYSTEM')}</button>
-                <button class="btn-card-compare ${inCompare ? 'selected' : ''}" onclick="toggleCompare('${pcId}', this)">${window.compareBtnHTML ? window.compareBtnHTML(!!inCompare) : esc(window.t ? window.t('compareBtn') : 'COMPARE')}</button>
+                <button class="btn-card-inspect" onclick="openGallery()">${esc(canBuy ? tr('cardBuyBtn', 'SEE & BUY') : tr('cardSeeBtn', 'SEE DETAILS'))}</button>
             </div>
         </div>
     `;
@@ -322,6 +331,9 @@ function buildCard() {
 
     preloadNeighbours();
 }
+
+// What a buyer looks for first, on the card itself: three parts, always all three, so every card is one height
+const CARD_SPECS = [['cpu', 'ph-cpu'], ['gpu', 'ph-graphics-card'], ['ram', 'ph-memory']];
 
 // The card's second tab: what can be added to this build, with prices. Read-only here — picking happens
 // in INSPECT (the paint needs its consent window, and the choices are only ever kept there) — so every
