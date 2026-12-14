@@ -124,7 +124,7 @@ const translations = {
 
         // Προόδος πράκτορα. Τα ονόματα των βαθμίδων ζουν στο CONFIG.RANK_NAMES, όχι εδώ — τα
         // κατεβάζει ο server με το id τους και το config κρατά μόνο την εμφάνιση.
-        achUnlocked: "ΞΕΚΛΕΙΔΩΤΟ", achLocked: "ΚΛΕΙΔΩΜΕΝΟ", achUnlockedPrefix: "ΕΠΙΤΕΥΓΜΑ",
+        achUnlocked: "ΞΕΚΛΕΙΔΩΤΟ", achLocked: "ΚΛΕΙΔΩΜΕΝΟ", achNext: "Επόμενος στόχος", achSecret: "Μυστικό", achUnlockedPrefix: "ΕΠΙΤΕΥΓΜΑ",
         xpToNextRank: "{xp} XP → {next} XP για {rank}", xpMaxRank: "{xp} XP — ανώτατη βαθμίδα",
         chipWishlist: "ΛΙΣΤΑ", chipAchievements: "ΕΠΙΤΕΥΓΜΑΤΑ", chipInCart: "ΣΤΟ ΚΑΛΑΘΙ",
         achViewAll: "ΟΛΑ ΤΑ ΕΠΙΤΕΥΓΜΑΤΑ",
@@ -444,7 +444,7 @@ const translations = {
 
         // Agent progression. Rank display names live in CONFIG.RANK_NAMES, not here — the API
         // reports a rank by id and the config holds only its presentation.
-        achUnlocked: "UNLOCKED", achLocked: "LOCKED", achUnlockedPrefix: "ACHIEVEMENT UNLOCKED",
+        achUnlocked: "UNLOCKED", achLocked: "LOCKED", achNext: "Next goal", achSecret: "Secret", achUnlockedPrefix: "ACHIEVEMENT UNLOCKED",
         xpToNextRank: "{xp} XP → {next} XP for {rank}", xpMaxRank: "{xp} XP — max rank",
         chipWishlist: "WISHLIST", chipAchievements: "ACHIEVEMENTS", chipInCart: "IN CART",
         achViewAll: "VIEW ALL RECORDS",

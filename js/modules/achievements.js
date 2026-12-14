@@ -96,21 +96,76 @@ export function checkAchievement(id) {
 // One markup for both grids — the dossier column and the full-size #achievements-modal — so the
 // two can't drift. Which one it is, and therefore how tightly it's typeset, is decided by CSS on
 // the container rather than by a flag passed in here.
+// What a badge shows now. A secret stays a riddle until it is found: no name, only a hint. A locked one
+// says what to do to get it, one you have says what you did.
+function badgeView(a) {
+    const unlocked = state.achievements.includes(a.id);
+    const hidden = !!a.secret && !unlocked;
+    return { unlocked, hidden, icon: hidden ? 'ph-question' : a.icon, title: hidden ? '???' : localise(a.title),
+        text: localise(hidden ? a.hint : unlocked ? a.desc : a.how || a.desc) };
+}
+
 function badgeCards() {
     return CONFIG.ACHIEVEMENTS_LIST.map(a => {
-        const unlocked = state.achievements.includes(a.id);
-        // A secret stays a riddle until it is found: no name, only a hint
-        const hidden = a.secret && !unlocked;
-        return `<div class="ach-card ${unlocked ? 'unlocked' : ''}${hidden ? ' secret' : ''}">
-                    <i class="ph-fill ${hidden ? 'ph-question' : esc(a.icon)} ach-icon"></i>
+        const { unlocked, hidden, icon, title, text } = badgeView(a);
+        return `<div class="ach-card ${unlocked ? 'unlocked' : ''}${hidden ? ' secret' : ''}" data-ach="${esc(a.id)}">
+                    <i class="ph-fill ${esc(icon)} ach-icon" aria-hidden="true"></i>
                     <div class="ach-info">
-                        <h3>${hidden ? '???' : esc(localise(a.title))}</h3>
-                        <p>${esc(localise(hidden ? a.hint : a.desc))}</p>
+                        <h3>${esc(title)}</h3>
+                        <p>${esc(text)}</p>
                     </div>
                     <div class="ach-status" title="${unlocked ? esc(t('achUnlocked')) : esc(t('achLocked'))}"><i class="ph-bold ${unlocked ? 'ph-check' : 'ph-lock-simple'}" aria-hidden="true"></i><span class="ach-status-text">${unlocked ? esc(t('achUnlocked')) : esc(t('achLocked'))}</span></div>
                 </div>`;
     }).join('');
 }
+
+// --- the profile's badges on a phone: two columns of small tiles under one box that stays in view and
+// tells about the tile you tapped; until you tap, about the next badge to go for. On a wide screen the same
+// cards are rows with their text in them, so the box is hidden and the cards are not buttons.
+const PHONE = window.matchMedia('(max-width: 768px)');
+let pickedBadge = null;
+
+function paintDossierBadges() {
+    const list = document.getElementById('dossier-achievements');
+    if (!list) return;
+    const had = list.contains(document.activeElement) ? document.activeElement.dataset.ach : null;
+    if (!list.querySelector('.ach-tiles')) list.innerHTML = '<div class="ach-detail" aria-live="polite"></div><div class="ach-tiles"></div>';
+    list.querySelector('.ach-tiles').innerHTML = badgeCards();
+    list.querySelectorAll('.ach-card').forEach(card => {
+        if (PHONE.matches) { card.setAttribute('role', 'button'); card.tabIndex = 0; }
+        if (had && card.dataset.ach === had) card.focus({ preventScroll: true });
+    });
+    paintBadgeDetail();
+}
+
+function paintBadgeDetail() {
+    const box = document.querySelector('#dossier-achievements .ach-detail');
+    if (!box) return;
+    const all = CONFIG.ACHIEVEMENTS_LIST, locked = all.filter(a => !state.achievements.includes(a.id));
+    const a = BY_ID.get(pickedBadge) || locked.find(x => !x.secret && x.id !== 'founder') || locked[0] || all[0];
+    const v = badgeView(a);
+    const label = !pickedBadge && !v.unlocked ? t('achNext') : v.unlocked ? t('achUnlocked') : v.hidden ? t('achSecret') : t('achLocked');
+    box.classList.toggle('unlocked', v.unlocked);
+    box.innerHTML = `<i class="ph-fill ${esc(v.icon)}" aria-hidden="true"></i>
+        <div><small>${esc(label)}</small><strong>${esc(v.title)}</strong><p>${esc(v.text)}</p></div>`;
+    document.querySelectorAll('#dossier-achievements .ach-card').forEach(card => {
+        const on = card.dataset.ach === a.id;
+        card.classList.toggle('picked', on);
+        if (PHONE.matches) card.setAttribute('aria-pressed', String(on));
+    });
+}
+
+function pickBadge(e) {
+    const card = PHONE.matches && e.target.closest && e.target.closest('#dossier-achievements .ach-card');
+    if (!card) return;
+    if (e.type === 'keydown') { if (e.key !== 'Enter' && e.key !== ' ') return; e.preventDefault(); }
+    if (window.playClick) window.playClick();
+    pickedBadge = card.dataset.ach;
+    paintBadgeDetail();
+}
+document.addEventListener('click', pickBadge);
+document.addEventListener('keydown', pickBadge);
+PHONE.addEventListener('change', paintDossierBadges);
 
 // The rank ladder in the profile: every rank with its XP threshold and what it gives, the ones you
 // have reached marked, the current one lit, the next one saying how much XP is left. All numbers come
@@ -183,8 +238,7 @@ export function refreshProgressionUI() {
     const cards = badgeCards();
     const list = document.getElementById('ach-list');
     if (list) list.innerHTML = cards;
-    const dossierList = document.getElementById('dossier-achievements');
-    if (dossierList) dossierList.innerHTML = cards;
+    paintDossierBadges();
 }
 
 // --- the profile's tabs: one section at a time ---
@@ -249,6 +303,7 @@ export function openAchievements() {
 }
 
 export function openAgentDashboard() {
+    pickedBadge = null;                                // each opening starts at the next goal
     if (!state.isLoggedIn) {
         if (window.showToast) window.showToast(window.t('toastLoginRequired'), "error");
         if (window.openModal) window.openModal('login-modal');

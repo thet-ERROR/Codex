@@ -143,3 +143,43 @@
     #achievements-modal .ach-card { gap: 12px; padding: 10px 12px 10px 10px; }
     #achievements-modal .ach-icon { width: 44px; padding-right: 12px; font-size: 1.4rem; }
 }
+
+/* --- the badges in the profile --- */
+/* Locked ones are goals, so they can be read (they were dark grey on dark purple) */
+#agent-dashboard-modal .ach-card:not(.unlocked) .ach-icon { color: #8b78b5; }
+#agent-dashboard-modal .ach-card:not(.unlocked) .ach-info h3 { color: #cfc3e6; }
+#agent-dashboard-modal .ach-card .ach-info p { color: #b3a7cf; }
+#agent-dashboard-modal .ach-card:not(.unlocked) .ach-status { color: #a698c8; }
+#agent-dashboard-modal .ach-tiles { display: contents; }
+#agent-dashboard-modal .ach-detail { display: none; }
+
+/* Phone: two columns of tiles, and the box that tells about one of them, stuck under the tabs */
+@media (max-width: 768px) {
+    /* The profile moves up and down only (owner, 2026-12-14: on an iPhone it could be pulled sideways).
+       Nothing in it is wider than it, but `overflow-y: auto` alone leaves the sideways axis scrollable and a
+       stray pinch zooms the page, which then slides about. Around the window nothing moves at all. */
+    #agent-dashboard-modal { touch-action: none; }
+    #agent-dashboard-modal .dossier-box { overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y; }
+
+    #agent-dashboard-modal .ach-detail {
+        position: sticky; top: 54px; z-index: 3; display: flex; width: 100%; max-width: none; align-items: center; gap: 12px; min-height: 84px; box-sizing: border-box; padding: 10px 12px;
+        border: 1px solid rgb(var(--v-main) / 0.6); border-radius: 12px; background: #1c0e33; box-shadow: 0 8px 18px rgba(8, 4, 18, 0.75);
+    }
+    #agent-dashboard-modal .ach-detail > i { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; font-size: 1.5rem; color: rgb(var(--v-pale)); background: rgb(var(--v-main) / 0.2); }
+    #agent-dashboard-modal .ach-detail.unlocked > i { color: #fff; background: linear-gradient(135deg, rgb(var(--v-main)), rgb(var(--v-pink))); }
+    #agent-dashboard-modal .ach-detail > div { min-width: 0; }
+    #agent-dashboard-modal .ach-detail small { display: block; color: rgb(var(--v-pale)); font-size: 0.75rem; }
+    #agent-dashboard-modal .ach-detail strong { display: block; color: #fff; font-family: var(--font-ui); font-size: 0.9rem; line-height: 1.25; }
+    #agent-dashboard-modal .ach-detail p { margin: 2px 0 0; color: #d6cbea; font-size: 0.85rem; line-height: 1.35; }
+
+    #agent-dashboard-modal .ach-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    #agent-dashboard-modal .ach-card { min-height: 56px; gap: 6px; padding: 8px 6px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    #agent-dashboard-modal .ach-card .ach-icon { width: 22px; text-align: center; font-size: 1.25rem; }
+    #agent-dashboard-modal .ach-card .ach-info h3 { margin: 0; font-size: clamp(0.6rem, 2.8vw, 0.75rem); line-height: 1.25; letter-spacing: -0.1px; overflow-wrap: anywhere; }
+    #agent-dashboard-modal .ach-card .ach-info p { display: none; }
+    /* the check of one you have sits in the corner; a lock on every other tile would only be noise (its word
+       stays for screen readers) */
+    #agent-dashboard-modal .ach-card .ach-status { position: absolute; top: 4px; right: 4px; width: 16px; height: 16px; margin: 0; border: 0; background: none; font-size: 0.75rem; }
+    #agent-dashboard-modal .ach-card:not(.unlocked) .ach-status i { display: none; }
+    #agent-dashboard-modal .ach-card.picked { border-color: rgb(var(--v-pale)); background: rgb(var(--v-main) / 0.22); }
+}
