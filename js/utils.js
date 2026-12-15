@@ -98,6 +98,13 @@ export function lampInfo(pc) {
     return null;
 }
 
+// New or used, in words, beside the price wherever a PC is sold. '' while the admin hasn't said: a PC is
+// never called new by default.
+export function conditionHTML(pc) {
+    const key = { new: 'condNew', used: 'condUsed' }[pc && pc.condition];
+    return key ? `<span class="pc-cond ${pc.condition}">${esc(window.t ? window.t(key) : key)}</span>` : '';
+}
+
 // --- SPECS ON THE CARD ---
 // The admin types the parts freely ("ryzen 5 2600", "16gb Ram Ddr4", "Gtx 1660 Super "). On the card's three
 // small boxes they are written one way; the box already says RAM, so the word goes. INSPECT keeps the original.

@@ -89,7 +89,7 @@ describe('admin: orders', () => {
 });
 
 describe("admin: a PC's strong points", () => {
-    const editPc1 = async (page) => { await page.locator('[data-action="edit"][data-id="pc1"]').click(); await page.waitForFunction(() => document.getElementById('submit-btn').innerText === 'UPDATE SYSTEM'); };
+    const editPc1 = async (page) => { await page.locator('[data-action="edit"][data-id="pc1"]').click(); await page.waitForFunction(() => document.getElementById('submit-btn').innerText === 'UPDATE SYSTEM'); await page.selectOption('#condition', 'used'); };
     const saved = (page) => page.apiLog.filter(c => c.method === 'PUT' && c.path === '/drops/pc1').at(-1);
 
     it('saved one per line, blank lines dropped, in both languages', () => withAdmin(async (page) => {
@@ -277,4 +277,27 @@ describe('admin: which PCs have no strong points', () => {
             assert.deepEqual(marks, ['⚠ Χωρίς δυνατά σημεία', '', '⚠ Χωρίς δυνατά σημεία στα αγγλικά']);
         } finally { await page.context().close(); }
     });
+});
+
+describe('admin: new or used', () => {
+    const edit = async (page) => { await page.locator('[data-action="edit"][data-id="pc1"]').click(); await page.waitForFunction(() => document.getElementById('submit-btn').innerText === 'UPDATE SYSTEM'); };
+    const saved = (page) => page.apiLog.filter(c => c.method === 'PUT' && c.path === '/drops/pc1').at(-1);
+
+    it('a PC without it is pointed out in the list, and cannot be saved until it is chosen', () => withAdmin(async (page) => {
+        assert.match(await page.locator('body').innerText(), /Χωρίς κατάσταση/);
+        await edit(page);
+        assert.equal(await page.inputValue('#condition'), '');
+        let msg = '';
+        page.once('dialog', d => { msg = d.message(); d.accept(); });
+        await page.click('#submit-btn');
+        await page.waitForTimeout(300);
+        assert.match(msg, /Καινούργιο ή Μεταχειρισμένο/);
+        assert.equal(saved(page), undefined, 'nothing is sent');
+        await page.selectOption('#condition', 'new');
+        page.once('dialog', d => d.accept());
+        await page.click('#submit-btn');
+        await page.waitForFunction(() => document.getElementById('submit-btn').innerText === 'UPLOAD SYSTEM');
+        assert.equal(saved(page).body.condition, 'new');
+        assert.equal(await page.inputValue('#condition'), '', 'the next PC starts unchosen');
+    }));
 });

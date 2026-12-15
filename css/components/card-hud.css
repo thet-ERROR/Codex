@@ -93,6 +93,41 @@
 /* The one thing to press: it has the whole row (compare is the VS on the photo) */
 .tc-actions .btn-card-inspect:not(.vote-inspect) { font-size: max(15px, 4.2cqw) !important; }
 
+/* New or used, by the price: on the card, in INSPECT, in the comparison, the cart and at checkout. Two colours
+   and always the word, so it never rests on the colour alone */
+.pc-cond {
+    display: inline-block; flex: none; padding: 4px 10px; border: 1px solid #f5b84a; border-radius: 999px; background: rgba(245, 184, 74, 0.12); color: #ffd58a;
+    font-family: var(--font-ui); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.2px; line-height: 1.2; text-shadow: none; text-transform: none; white-space: nowrap;
+}
+.pc-cond.new { border-color: #3ddc84; background: rgba(61, 220, 132, 0.1); color: #8df0b8; }
+.tc-price .pc-cond { margin: -5px 0; }   /* never taller than the price: every card is one height */
+.tc-price:has(.pc-cond), .yg-price-section:has(.pc-cond) { gap: 12px; }
+.mc-name .pc-cond, .co-line-name .pc-cond { padding: 2px 8px; font-size: 0.7rem; }
+
+/* --- the first tab: the games it runs, or why to get it (cardAbout in catalog.js) --- */
+.tc-games, .tc-why { display: flex; flex-direction: column; justify-content: space-evenly; gap: 2px; margin: 0; padding: 7px 12px; list-style: none; border: 1px solid var(--hc-line); border-radius: 13px; background: var(--hc-panel); }
+.tc-game { display: grid; grid-template-columns: minmax(0, 34%) minmax(0, 1fr) auto; align-items: center; gap: 10px; font-size: max(13px, 3.5cqw); line-height: 1.25; color: #fff; }
+.tc-game-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.tc-game-bar { height: 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.tc-game-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--hc-line), var(--hc)); }
+.tc-game b { min-width: 4.4em; text-align: right; font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
+.tc-games-note { color: #aaa3c4; font-size: max(11.5px, 2.9cqw); line-height: 1.2; }
+.tc-why li { display: flex; align-items: flex-start; gap: 9px; color: #e6e1f4; font-size: max(13px, 3.5cqw); line-height: 1.3; }
+.tc-why li i { flex: none; margin-top: 0.15em; color: var(--hc); }
+.tc-why li span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+
+/* --- the last card of the swipe: "didn't find what you want?" (buildFinderCard in catalog.js) --- */
+.tc-dots { align-items: center; }
+.tc-dot.ask { width: 8px; height: 8px; border-radius: 50%; background: transparent; border: 2px solid rgba(255, 255, 255, 0.75); box-sizing: border-box; }
+.tc-dot.ask.active { border-color: var(--hc); background: var(--hc); }
+.tc-finder { position: relative; align-items: stretch; justify-content: center; text-align: center; padding: 14px 10px 40px; box-sizing: border-box; }
+.tc-finder-bot { align-self: center; width: auto; height: max(190px, 62cqw); margin-bottom: 8px; }
+.tc-finder-title { margin: 0; color: #fff; font-family: var(--font-ui); font-size: max(19px, 6cqw); font-weight: 800; line-height: 1.2; text-wrap: balance; }
+.tc-finder-text { margin: 4px auto 12px; max-width: 30ch; color: #cfc8e2; font-size: max(15px, 4.2cqw); line-height: 1.45; text-wrap: pretty; }
+.tc-finder .tc-actions { margin: 0; }
+.tc-finder-talk { align-self: center; min-height: 44px; padding: 0 16px; border: 0; background: none; color: #d9c8ff; font-family: var(--font-body); font-size: max(14px, 3.8cqw); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.tc-finder-talk:hover { color: #fff; }
+
 /* Compare: a round VS on the photo, under the wishlist target and the same size; lit while this PC is in the
    duel (the strip above the buttons shows who is in it) */
 .card-vs {

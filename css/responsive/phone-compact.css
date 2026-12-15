@@ -39,6 +39,7 @@
     .tc-type .stock-badge { padding: 4px 8px !important; font-size: max(10.5px, 2.9cqw); border-radius: 11px; }
     .tc-tabs { border-radius: 11px; }
     .tc-specs { gap: 5px; }
+    .tc-games, .tc-why { padding: 5px 10px; border-radius: 11px; }
     .tc-actions .btn-card-inspect:not(.vote-inspect) { font-size: max(15px, 4.2cqw) !important; }
     .tc-spec { padding: 3px 3px 4px; gap: 1px; }
     .sh-promise { font-size: 0.8rem; }

@@ -2,7 +2,7 @@
 import { state } from '../state.js';
 import { t } from '../i18n.js';
 import { getBreakdown, getActiveImages } from './gallery.js';
-import { esc, escUrl, formatPrice, stockState, membersOnlyActive, formatShortDateTime } from '../utils.js';
+import { esc, escUrl, formatPrice, stockState, membersOnlyActive, formatShortDateTime, conditionHTML } from '../utils.js';
 
 function notify(msg) {
     if (window.showToast) window.showToast(msg, 'error'); else alert(msg);
@@ -100,7 +100,7 @@ export function updateCartUI() {
             return `<div class="mini-cart-item">
                         <img src="${escUrl(item.img)}" class="mc-img" alt="">
                         <div class="mc-details">
-                            <div class="mc-name">${esc(item.name)}</div>
+                            <div class="mc-name">${esc(item.name)} ${conditionHTML(item)}</div>
                             ${optHTML}
                             <div class="mc-price">${formatPrice(item.priceCents)}</div>
                         </div>
@@ -191,6 +191,7 @@ export function addToCart() {
             paint: lines.some(l => l.key === 'paint')
         },
         name: pc.name,
+        condition: pc.condition || '',           // new / used, shown again in the cart and at checkout
         // getBreakdown() works in cents throughout — see gallery.js
         basePriceCents: base,
         priceCents: total,

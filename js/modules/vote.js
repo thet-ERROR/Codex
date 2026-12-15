@@ -11,7 +11,7 @@ import { state } from '../state.js';
 import { CONFIG } from '../config.js';
 import { api } from '../api.js';
 import { t, getLang } from '../i18n.js';
-import { formatPrice, priceCentsOf, formatShortDateTime } from '../utils.js';
+import { esc, formatPrice, priceCentsOf, formatShortDateTime, stockState, lampInfo, conditionHTML } from '../utils.js';
 
 const REFRESH_MS = 45000;               // live progress while the tab is on screen
 const UNLOCK_SEEN_KEY = 'codex_vote_unlock_seen';
@@ -75,6 +75,42 @@ function formatDuration(ms) {
 const $ = (id) => document.getElementById(id);
 function setText(id, text) { const el = $(id); if (el && el.textContent !== text) el.textContent = text; }
 
+// --- THE RESULT ---
+// Once a vote is over its numbers are history ("0 / 3" under a PC that is on sale only reads as a failure), so
+// the card becomes about the PC the vote made: on sale (its real price and what is left), coming soon, sold, or gone
+// (no longer in the catalogue: nobody knows here whether it was sold, so the card doesn't say it was).
+// Returns null while the vote is not over. The PC comes from the catalogue, by the id the server gave the vote.
+let lookedFor = null;
+function voteResult(e, phase) {
+    if (phase !== 'unlocked' && phase !== 'closed') return null;
+    const id = e && e.pcId ? String(e.pcId) : '';
+    const pc = id ? state.inventory.find(p => String(p._id) === id) : null;
+    if (pc) { const s = stockState(pc); return { state: pc.status === 'sold' || s === 'out' ? 'sold' : s === 'soon' ? 'soon' : 'sale', pc }; }
+    // Not in the catalogue: either this page's copy is older than the PC, or the admin has taken it down.
+    // Ask once before saying it is gone
+    if (id && state.inventory.length && lookedFor === id) return { state: 'gone', pc: null };
+    if (id && state.inventory.length) refreshDrops().then(() => { lookedFor = id; renderVoteState(); });
+    return { state: 'sale', pc: null };
+}
+
+function renderResult(e, phase, result) {
+    const box = $('vote-container');
+    if (!result) { delete box.dataset.result; return; }
+    box.dataset.result = result.state;
+    setText('v-stamp', t({ sale: 'voteStampSale', soon: 'voteStampSoon', sold: 'voteStampSold', gone: 'voteStampGone' }[result.state]));
+    const price = $('v-price-display'), pc = result.pc, lamp = pc && lampInfo(pc);
+    if (price) price.innerHTML = ['sold', 'gone'].includes(result.state) ? ''
+        : pc && result.state === 'sale' ? `<span>${esc(formatPrice(priceCentsOf(pc)))}</span>${conditionHTML(pc)}${lamp ? `<span class="tc-lamp ${lamp.state}"><span class="tc-lamp-dot" aria-hidden="true"></span><span class="tc-lamp-text">${esc(lamp.text)}</span></span>` : ''}`
+        : esc(hasPrice(e) ? formatPrice(priceCentsOf(e)) : t('votePriceTbd'));
+    const msg = $('v-message');
+    if (!msg) return;
+    const votes = Math.max(0, Number(e.currentVotes) || 0);
+    // The votes are told only when they did it; a vote that ran out of time never says how many were missing
+    const won = phase === 'unlocked';
+    msg.classList.remove('hidden');
+    msg.textContent = (won ? t(votes === 1 ? 'voteWonOne' : 'voteWon', { n: votes }) : t('voteEnded')) + ({ sold: ' ' + t('voteSoldNext'), gone: ' ' + t('voteGoneNext') }[result.state] || '');
+}
+
 // --- RENDER ---
 export function renderVoteState() {
     const box = $('vote-container');
@@ -115,18 +151,20 @@ export function renderVoteState() {
     }
 
     // Message line for the states that have something to explain
-    const msgKey = { none: 'voteMsgNone', unlocked: 'voteMsgUnlocked', closed: 'voteMsgClosed' }[phase];
+    const msgKey = { none: 'voteMsgNone' }[phase];        // a finished vote's own words: renderResult
     const msg = $('v-message');
     if (msg) { msg.classList.toggle('hidden', !msgKey); if (msgKey) msg.textContent = t(msgKey); }
 
-    renderAction(phase, user);
+    const result = voteResult(e, phase);
+    renderResult(e, phase, result);
+    renderAction(phase, user, result);
     renderBrief(e);
     updateTimer();
     maybePlayUnlock(phase);
 }
 
 // One main button, decided here for every combination — each state has a next step
-function renderAction(phase, user) {
+function renderAction(phase, user, result) {
     const btn = $('v-btn');
     const helper = $('v-helper');
     if (!btn) return;
@@ -137,13 +175,14 @@ function renderAction(phase, user) {
         action = 'notify'; label = t('voteNotifyBtn');
         help = phase === 'upcoming' ? t('voteHelpUpcoming') : '';
     } else if (phase === 'unlocked' || phase === 'closed') {
-        action = 'golive'; label = t('voteSeeLiveBtn');
-        if (phase === 'unlocked') {
+        action = ['sold', 'gone'].includes(result.state) ? 'notify' : 'golive';
+        label = t({ sale: 'cardBuyBtn', soon: 'voteSeeLiveBtn', sold: 'voteNotifyNext', gone: 'voteNotifyNext' }[result.state]);
+        if (phase === 'unlocked' && result.state === 'sale') {
             // Unlocked in time: members order first until the vote would have ended (server.js)
             const end = ev() ? windowOf(ev()).end : null;
             help = end !== null && end > Date.now() + serverOffset
                 ? t('voteHelpUnlockedMembers', { until: formatShortDateTime(end) })
-                : t('voteHelpUnlocked');
+                : '';
         }
     } else if (user === 'guest') {
         action = 'login'; label = t('voteLoginBtn');
@@ -355,6 +394,9 @@ export async function goToLiveDrop() {
     }
     const card = $('carousel-wrapper');
     if (card && card.getBoundingClientRect().top < 0) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    // "See & buy" means it: its window opens too, over its card in LIVE DROPS
+    const pc = state.filtered[state.index];
+    if (id && pc && String(pc._id) === id && !['out', 'soon'].includes(stockState(pc)) && window.openGallery) window.openGallery();
 }
 
 async function shareVote() {

@@ -134,6 +134,14 @@ export function openChat() {
     if (c && !c.classList.contains('open')) toggleChat();
 }
 
+// Straight to the budget question: the last card of the swipe and the robot's bubble lead here
+export function openFinder() {
+    finder = { max: null, chosen: false, all: false };
+    path = ['find'];
+    renderChat();
+    openChat();
+}
+
 function closeChat() {
     const c = document.getElementById('chat-widget');
     if (c) c.classList.remove('open');
@@ -250,6 +258,7 @@ document.addEventListener('click', (e) => {
 
 window.toggleChat = toggleChat;
 window.openChat = openChat;
+window.openFinder = openFinder;
 window.renderChat = renderChat;
 
 renderChat();

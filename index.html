@@ -347,6 +347,7 @@ Type 'help' for a list of commands.
                     <img id="v-img" class="mystery-img" alt="">
                     <i class="ph-fill ph-lock-key lock-icon" id="v-lock"></i>
                     <span class="vote-flash" aria-hidden="true"></span>
+                    <span class="vote-stamp" id="v-stamp"></span>
                 </div>
 
                 <div class="vote-progress">
@@ -367,6 +368,8 @@ Type 'help' for a list of commands.
                     <span class="vote-spinner" aria-hidden="true"></span><span id="v-btn-label">&nbsp;</span>
                 </button>
                 <div class="vote-helper hidden" id="v-helper"></div>
+                <!-- A finished vote only: its PC is above, this is for whoever wants the next one -->
+                <button type="button" class="vote-next" id="v-next" onclick="playClick(); openModal('newsletter-modal')" data-i18n="voteNotifyNext">Tell me about the next one</button>
 
                 <div class="sys-brief vote-brief hidden" id="v-brief">
                     <div class="sys-brief-title" id="v-brief-title"></div>
@@ -431,6 +434,7 @@ Type 'help' for a list of commands.
 
         <div class="yg-price-section">
             <div class="yg-current-price" id="yg-price-live">€0</div>
+            <div id="yg-cond"></div>
         </div>
 
         <!-- Built by renderExtras() in js/modules/gallery.js — contents depend on which extras

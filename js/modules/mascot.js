@@ -137,6 +137,18 @@ function showBubble(url, btn) {
         <strong class="mascot-bubble-title">${esc(t('mascotAdminTitle'))}</strong>
         <p class="mascot-bubble-text">${esc(t('mascotAdminText'))}</p>
         <a class="mascot-bubble-go" href="${esc(url)}" target="_blank" rel="noopener">${esc(t('mascotAdminGo'))} <i class="ph-bold ph-arrow-right"></i></a>`;
+    placeBubble(btn);
+
+    bubble.querySelector('.mascot-bubble-x').addEventListener('click', () => { if (window.playClick) window.playClick(); closeBubble(); });
+    bubble.querySelector('.mascot-bubble-go').addEventListener('click', () => {
+        if (window.playClick) window.playClick();
+        setTimeout(closeBubble, 0); // after the browser has taken the link
+    });
+    // Focus goes to the link (not an input, so no phone keyboard pops up): Enter opens it, Escape closes
+    bubble.querySelector('.mascot-bubble-go').focus({ preventScroll: true });
+}
+
+function placeBubble(btn) {
     document.body.appendChild(bubble);
 
     // Above the robot button, its tail pointing at it, kept inside the screen
@@ -147,14 +159,57 @@ function showBubble(url, btn) {
     bubble.style.left = left + 'px';
     bubble.style.bottom = (window.innerHeight - r.top + 14) + 'px';
     bubble.style.setProperty('--tail', Math.max(18, Math.min(bw - 18, cx - left)) + 'px');
+}
 
-    bubble.querySelector('.mascot-bubble-x').addEventListener('click', () => { if (window.playClick) window.playClick(); closeBubble(); });
-    bubble.querySelector('.mascot-bubble-go').addEventListener('click', () => {
-        if (window.playClick) window.playClick();
-        setTimeout(closeBubble, 0); // after the browser has taken the link
-    });
-    // Focus goes to the link (not an input, so no phone keyboard pops up): Enter opens it, Escape closes
-    bubble.querySelector('.mascot-bubble-go').focus({ preventScroll: true });
+// --- The offer of help, once per visitor ---
+// A while after a newcomer lands, if nothing they did says they are on their way: "don't know which one? Tell
+// me your budget". It never comes over a window, the tour, the game or the assistant, never takes the focus,
+// and goes by itself when ignored.
+const HINT_KEY = 'codex_finder_hint';
+const HINT_AFTER = 15000, HINT_STAYS = 14000;
+let hintLeft = HINT_AFTER, hintTimer = 0;
+const hintSeen = () => { try { return localStorage.getItem(HINT_KEY) === '1'; } catch (e) { return true; } };
+const hintDone = () => { clearInterval(hintTimer); hintTimer = 0; try { localStorage.setItem(HINT_KEY, '1'); } catch (e) {} };
+
+function somethingOpen() {
+    const cl = document.body.classList, stage = document.getElementById('carousel-wrapper');
+    // ui-locked (ui-lock.js) is every window, INSPECT, the terminal, the reviews drawer and the game
+    return document.hidden || cl.contains('ui-locked') || cl.contains('driver-active') || !!bubble
+        || !!document.querySelector('#startup-overlay:not(.hidden), .cart-dropdown.show')
+        || !stage || stage.classList.contains('hidden');
+}
+
+export function offerHelp() {
+    if (hintTimer || hintSeen()) return;
+    hintTimer = setInterval(() => {
+        // Opened a PC, the assistant or the cart: they have found their way
+        const g = document.getElementById('gallery-overlay');
+        if ((g && g.style.display === 'flex' && document.body.classList.contains('ui-locked')) || document.getElementById('chat-widget')?.classList.contains('open')) { hintDone(); return; }
+        // Only time spent looking at the PCs counts
+        if (somethingOpen() || !localStorage.getItem('codex_tutorial_done')) return;
+        hintLeft -= 1000;
+        if (hintLeft <= 0) { hintDone(); showHint(); }
+    }, 1000);
+}
+
+function showHint() {
+    const btn = document.querySelector('.mascot-btn');
+    if (!btn) return;
+    bubble = document.createElement('div');
+    bubble.className = 'mascot-bubble mascot-hint';
+    bubble.setAttribute('role', 'status');
+    bubble.innerHTML = `
+        <button type="button" class="mascot-bubble-x" aria-label="${esc(t('closeLabel'))}"><i class="ph-bold ph-x"></i></button>
+        <strong class="mascot-bubble-title">${esc(t('finderHintTitle'))}</strong>
+        <p class="mascot-bubble-text">${esc(t('finderHintText'))}</p>
+        <button type="button" class="mascot-bubble-go">${esc(t('finderBtn'))} <i class="ph-bold ph-arrow-right"></i></button>`;
+    placeBubble(btn);
+    const mine = bubble;
+    mine.querySelector('.mascot-bubble-x').addEventListener('click', () => { if (window.playClick) window.playClick(); closeBubble(); });
+    mine.querySelector('.mascot-bubble-go').addEventListener('click', () => { closeBubble(); if (window.openFinder) window.openFinder(); });
+    // Ignored, it leaves; not while it is being read with the mouse or the keyboard on it
+    const leave = () => { if (bubble !== mine) return; if (mine.matches(':hover, :focus-within')) setTimeout(leave, 3000); else closeBubble(); };
+    setTimeout(leave, HINT_STAYS);
 }
 
 export function closeBubble() {
@@ -171,3 +226,5 @@ document.addEventListener('codex:lang', closeBubble);
 
 window.mascotToAdmin = mascotToAdmin;
 window.preloadMascot = preloadMascot;
+
+offerHelp();

@@ -102,4 +102,7 @@
 .mascot-bubble-go:active { transform: scale(0.97); }
 .mascot-bubble-go:focus-visible, .mascot-bubble-x:focus-visible { outline: 2px solid var(--neon-green); outline-offset: 2px; }
 body.pointer-input .mascot-bubble-go:focus-visible { outline: none; }
+/* The offer of help (showHint): a button of the site, not WhatsApp's green */
+.mascot-hint .mascot-bubble-go { width: 100%; border: 0; cursor: pointer; background: linear-gradient(135deg, rgb(var(--v-main)), rgb(var(--v-mid))); color: #fff; box-shadow: none; }
+.mascot-hint .mascot-bubble-go:hover { box-shadow: 0 0 18px rgb(var(--v-main) / calc(0.6 * var(--glow))); }
 @media (prefers-reduced-motion: reduce) { .mascot-bubble, .side-btn.mascot-btn.mascot-back .mascot-head { animation: none; } }

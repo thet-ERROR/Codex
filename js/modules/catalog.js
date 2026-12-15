@@ -1,6 +1,6 @@
 // js/modules/catalog.js
 import { state } from '../state.js';
-import { esc, escUrl, formatPrice, priceCentsOf, stockState, stockLabel, lampInfo, membersOnlyActive, formatShortDateTime, PACK_ICONS, photoAt, shortSpec } from '../utils.js';
+import { esc, escUrl, formatPrice, priceCentsOf, stockState, stockLabel, lampInfo, membersOnlyActive, formatShortDateTime, PACK_ICONS, photoAt, shortSpec, conditionHTML } from '../utils.js';
 import { getOptions } from './gallery.js';
 import { getLang } from '../i18n.js';
 
@@ -11,6 +11,12 @@ import { getLang } from '../i18n.js';
 let stageView = { kind: 'live', pack: null };
 
 const PACK_KEYS = { gaming: 'packGaming', streaming: 'packStreaming', coding: 'packCoding' };
+
+// After the last PC comes one more card: "didn't find what you want?" (buildFinderCard). It is a place in the
+// swipe, not a PC: state.filtered never holds it, so counts and look-ups stay about PCs, and while it shows
+// state.filtered[state.index] is undefined. Not with a budget filter on: that visitor has already said.
+const hasFinder = () => state.filtered.length > 1 && !priceFilter && ['live', 'pack'].includes(stageView.kind);
+const slots = () => state.filtered.length + (hasFinder() ? 1 : 0);
 
 export function renderStageHeading() {
     const t = window.t || (k => k);
@@ -178,14 +184,14 @@ export function filterInv() {
 
 export function nextPC() { 
     if (state.filtered.length) { 
-        state.index = (state.index + 1) % state.filtered.length; 
+        state.index = (state.index + 1) % slots(); 
         renderCard(); 
     } 
 }
 
 export function prevPC() { 
     if (state.filtered.length) { 
-        state.index = (state.index - 1 + state.filtered.length) % state.filtered.length; 
+        state.index = (state.index - 1 + slots()) % slots(); 
         renderCard(); 
     } 
 }
@@ -238,6 +244,7 @@ function buildCard() {
     }
 
     const pc = state.filtered[state.index];
+    if (!pc) { buildFinderCard(c); return; }
     const inCompare = state.compareList.find(p => p._id === pc._id); 
     // The stock is a label on the photo: a light (green, pulsing / red / orange) and its words, always in
     // view, so nobody has to press anything or read a colour to know. Only a sold-out system, which has no
@@ -269,7 +276,8 @@ function buildCard() {
     // The "which PC" dots live on the photo (card-hud.css), so the swipe snapshot carries them too. The
     // arrows are outside the card (.nav-arrow in index.html), with a mouse only — on touch you swipe.
     document.querySelectorAll('.nav-arrow').forEach(b => b.classList.toggle('hidden', nPcs < 2));
-    const dots = nPcs > 1 ? `<div class="tc-dots" aria-hidden="true">${Array.from({ length: nPcs }, (_, i) => `<span class="tc-dot${i === state.index ? ' active' : ''}"></span>`).join('')}</div>` : '';
+    const about = cardAbout(pc, pcLore);
+    const dots = cardDots();
     c.innerHTML = `
         <div class="tc-face">
             <div class="tc-title">
@@ -286,21 +294,15 @@ function buildCard() {
                 ${(pc.communityDrop || membersOnlyActive(pc)) ? `<div class="tc-flags">${pc.communityDrop ? `<div class="community-badge"><i class="ph-fill ph-users-three"></i> ${esc(window.t ? window.t('communityDropBadge') : 'COMMUNITY DROP')}</div>` : ''}${membersOnlyActive(pc) ? `<div class="members-badge"><i class="ph-fill ph-lock-key"></i> ${esc(window.t ? window.t('membersOnlyBadge', { until: formatShortDateTime(pc.membersOnlyUntil) }) : 'MEMBERS FIRST')}</div>` : ''}</div>` : ''}
             </div>
             <div class="tc-type">
-                <div class="tc-row"><div class="tc-price">${formatPrice(priceCentsOf(pc))}</div>${stockHTML}</div>
+                <div class="tc-row"><div class="tc-price">${formatPrice(priceCentsOf(pc))}${stockHTML ? '' : conditionHTML(pc)}</div>${stockHTML}</div>
             </div>
             <dl class="tc-specs">${CARD_SPECS.map(([k, icon]) => `<div class="tc-spec"><dt><i class="ph-fill ${icon}" aria-hidden="true"></i>${k.toUpperCase()}</dt><dd>${esc(shortSpec(k, pc.specs && pc.specs[k]) || '—')}</dd></div>`).join('')}</dl>
             <div class="tc-tabs" role="tablist">
-                <button type="button" class="tc-tab active" role="tab" aria-selected="true" data-tc-tab="lore" onclick="cardTab('lore', this)"><i class="ph-fill ph-scroll"></i><span>${esc(tr('inspectTabLore', 'UNIT DATA'))}</span></button>
+                <button type="button" class="tc-tab active" role="tab" aria-selected="true" data-tc-tab="lore" onclick="cardTab('lore', this)"><i class="ph-fill ${about.icon}"></i><span>${esc(about.label)}</span></button>
                 <button type="button" class="tc-tab" role="tab" aria-selected="false" data-tc-tab="extras" onclick="cardTab('extras', this)"><i class="ph-fill ph-gear-six"></i><span>${esc(tr('extrasLabel', 'EXTRAS'))}</span></button>
             </div>
             <div class="tc-panels">
-                <div class="tc-panel tc-brief active" data-tc-panel="lore">
-                    <div class="tc-brief-row">
-                        <i class="ph-bold ph-caret-double-right tc-chev" aria-hidden="true"></i>
-                        <div class="tc-brief-text">${esc(pcLore)}</div>
-                    </div>
-                    <button type="button" class="tc-brief-more hidden">${esc(window.t ? window.t('briefMore') : 'more')}</button>
-                </div>
+                ${about.html}
                 <div class="tc-panel tc-extras" data-tc-panel="extras">${extrasRows}</div>
             </div>
             <!-- The VS strip: inside the card, between the brief and the buttons, so it can never cover them.
@@ -313,6 +315,7 @@ function buildCard() {
         </div>
     `;
     if (window.updateCompareFloat) window.updateCompareFloat();
+    faceHeight = c.firstElementChild.offsetHeight;         // for the finder card, which must be as tall
 
     // The brief is clamped to 3 lines so the card keeps its proportions. The toggle only appears when
     // the clamp actually cut something; opening it lets the card grow.
@@ -329,6 +332,58 @@ function buildCard() {
         });
     }
 
+    preloadNeighbours();
+}
+
+// The card's first tab: what this PC gives its buyer. A gaming PC (and a drop) shows the games it runs, one for
+// work or streaming the strong points the admin wrote; without the one it shows the other, and without either
+// the description, which INSPECT always has in full.
+const FPS_FULL = 240;                                       // a full bar, the same for every PC so two cards compare
+function cardAbout(pc, lore) {
+    const t = window.t || (k => k), lang = getLang() === 'el' ? 'el' : 'en';
+    const fps = (pc.fps || []).map(f => ({ game: String(f.game || '').trim(), score: Math.round(Number(f.score) || 0) })).filter(f => f.game && f.score > 0)
+        .sort((a, b) => b.score - a.score).slice(0, 3);
+    let points = (pc.highlights && pc.highlights[lang]) || [];
+    points = points.slice(0, points.every(p => p.length <= 38) ? 3 : 2);      // the box holds three short ones or two long
+    const games = fps.length && { icon: 'ph-game-controller', label: t('cardTabGames'), html: `
+                <div class="tc-panel tc-games active" data-tc-panel="lore">
+                    ${fps.map(f => `<div class="tc-game"><span class="tc-game-name">${esc(f.game)}</span><span class="tc-game-bar" aria-hidden="true"><i style="width:${Math.min(100, Math.round(f.score / FPS_FULL * 100))}%"></i></span><b>${f.score} fps</b></div>`).join('')}
+                    <small class="tc-games-note">${esc(t('cardGamesNote'))}</small>
+                </div>` };
+    const why = points.length && { icon: 'ph-seal-check', label: t('cardTabWhy'), html: `
+                <ul class="tc-panel tc-why active" data-tc-panel="lore">${points.map(p => `<li><i class="ph-bold ph-check" aria-hidden="true"></i><span>${esc(p)}</span></li>`).join('')}</ul>` };
+    const work = ['coding', 'streaming'].includes(pc.category);
+    return (work ? why || games : games || why) || { icon: 'ph-scroll', label: t('inspectTabLore'), html: `
+                <div class="tc-panel tc-brief active" data-tc-panel="lore">
+                    <div class="tc-brief-row">
+                        <i class="ph-bold ph-caret-double-right tc-chev" aria-hidden="true"></i>
+                        <div class="tc-brief-text">${esc(lore)}</div>
+                    </div>
+                    <button type="button" class="tc-brief-more hidden">${esc(t('briefMore'))}</button>
+                </div>` };
+}
+
+// "Which card" on the photo: one mark per PC, and a ring for the finder card at the end
+function cardDots() {
+    const n = slots();
+    if (n < 2) return '';
+    return `<div class="tc-dots" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<span class="tc-dot${i === state.index ? ' active' : ''}${i === state.filtered.length ? ' ask' : ''}"></span>`).join('')}</div>`;
+}
+
+// The last card: for whoever has seen them all. Straight to the assistant's budget question, or to a person.
+let faceHeight = 0;
+function buildFinderCard(c) {
+    const t = window.t || (k => k);
+    c.innerHTML = `<div class="tc-face tc-finder"${faceHeight ? ` style="min-height:${faceHeight}px"` : ''}>
+            <img class="tc-finder-bot" src="assets/mascot/robot-full.webp" width="300" height="396" alt="">
+            <h3 class="tc-finder-title">${esc(t('finderCardTitle'))}</h3>
+            <p class="tc-finder-text">${esc(t('finderCardText'))}</p>
+            <div class="tc-actions">
+                <button type="button" class="btn-card-inspect" onclick="openFinder()">${esc(t('finderBtn'))}</button>
+            </div>
+            <button type="button" class="tc-finder-talk" onclick="playClick(); mascotToAdmin()">${esc(t('finderTalk'))}</button>
+            ${cardDots()}
+        </div>`;
     preloadNeighbours();
 }
 
@@ -390,7 +445,7 @@ window.cardTab = cardTab;
 // The next swipe lands on a photo that's already downloaded and decoded, instead of an empty frame that
 // pops in a moment after the card slides.
 function preloadNeighbours() {
-    const n = state.filtered.length;
+    const n = slots();
     if (n < 2) return;
     [1, -1].forEach(step => {
         const src = photoAt(state.filtered[(state.index + step + n) % n]?.images?.[0]);
@@ -406,7 +461,7 @@ function preloadNeighbours() {
 function renderDots() {
     const box = document.getElementById('pc-dots');
     if (!box) return;
-    const n = state.filtered.length;
+    const n = slots();
     box.classList.toggle('hidden', n < 2);
     if (n < 2) return;
     if (box.children.length !== n) box.innerHTML = '<span class="pc-dot"></span>'.repeat(n);
@@ -531,7 +586,7 @@ function showNewCard(animate) {
 
 export function swipeCard(dir, fromX = 0, velocity = 0) {
     const card = document.getElementById('main-card');
-    const n = state.filtered.length;
+    const n = slots();
     if (!card || n < 2) return;
     // A second swipe before the last one finished building: build it now, so the snapshot is of the
     // card actually on screen
